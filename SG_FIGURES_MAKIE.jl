@@ -7,6 +7,7 @@
 #  ----------------------------------------------------------------------------------------------
 #  §0  Environment, paths, physical constants, apparatus geometry, and ALL shared infrastructure
 #      (saving, tick formatters, interpolation, JLD2 inspection, model colours/labels, theme).
+#      DATASET_YEAR ("2025" / "2026") selects the geometry, field calibration and every input.
 #  §1  Stern-Gerlach magnet geometry
 #  §2  K-39 effective magnetic moment (Breit-Rabi) vs coil current
 #  §3  Experimental patterns: F=1 / F=2 mean images with profiles
@@ -23,9 +24,10 @@
 #
 #  OPEN ITEMS
 #  ----------------------------------------------------------------------------------------------
-#   * §1: the ±3 mm `hspan!` band is not the slit (z_slit = 0.3 mm). Name what it represents and
+#   * §1: the ±3 mm `hspan!` band is not the slit (Z_SLIT = 0.3 mm). Name what it represents and
 #     derive it from a constant (pole-gap half-height?) before writing the caption.
-#   * §5: confirm that column 5 of the CQD screen array is v_y in m/s (`V_COL`).
+#   * §0: confirm the 2025 experiment file — 20260827 has the two-magnet (SG0 + SG1) layout of
+#     the Aug–Sep 2026 runs; the single-magnet 2025-setup runs are the legacy files (20260220…).
 #   * §0: ~15 packages are loaded but unused here; prune once the `include`d module files are
 #     confirmed to carry their own `using` statements.
 #
@@ -87,18 +89,83 @@ cd(@__DIR__)
 const BASE_PATH = raw"F:\SternGerlachExperiments"
 const STUDIES_DIR = joinpath(@__DIR__, "data_studies")
 
+DATASET_YEAR = "2025"                     # ← THE data-set switch: "2025" or "2026"
+KI_FIT     = 1.73e-6                    # ← optional hand-set kᵢ; leave unset (or `nothing`) to use
+                                          #   fit/cqd/ki of the latest fit archive of the data set
+
 const RUN_STAMP = Dates.format(T_START, "yyyymmddTHHMMSSsss")   # REVIEW: const + timestamp → not re-includable
-const OUTDIR    = joinpath(STUDIES_DIR, "FINAL_IMAGES_" * RUN_STAMP)
+const OUTDIR    = joinpath(STUDIES_DIR, "FINAL_IMAGES_"* DATASET_YEAR  * "_" * RUN_STAMP)
 isdir(OUTDIR) || mkpath(OUTDIR)
 @info "Created output directory" OUTDIR
 
-# Input archives. FIT_DIR is pinned to one fit run; to always take the most recent instead:
-#   FIT_DIR = joinpath(STUDIES_DIR, last(sort(filter(startswith("FIT2025_ki_scale_"), readdir(STUDIES_DIR)))))
-const FIT_DIR         = joinpath(STUDIES_DIR, "FIT2025_ki_scale_20260911T164352057")
-const FIT_ARCHIVE     = joinpath(FIT_DIR, "SG_ki_scale_results.jld2")
-# const EXPERIMENT_FILE = joinpath(BASE_PATH, "EXPERIMENTS", "20260220", "data_processed.jld2")
-const EXPERIMENT_FILE = joinpath(BASE_PATH, "EXPERIMENTS", "20260827", "data_processed.jld2")
+# ── Data set ────────────────────────────────────────────────────────────────────────────────────
+# ONE switch selects everything that differs between the 2025 and the 2026 configuration: the
+# setup-dependent apparatus distances, the magnetic-field calibration, and every input file. Set
+# DATASET_YEAR above (ENV["SG_DATASET"], if set, overrides it). Changing it needs a fresh Julia
+# session, because the values below are `const`.
+#
+#   calibration     : `set_magnetic_field!` mode the simulations and fits of that data set used
+#                     (:manual = apparatus-manual B/G tables, :calibration = measured B/G tables)
+#   experiment_file : processed images shown in §3
+#   fit_prefix      : k_i-scale fit runs in STUDIES_DIR; the LATEST one (by its timestamp) is read
+#                     by §6 and §7
+#                     (its `fit/cqd/ki` is the kᵢ used by §4–§5, unless KI_FIT is set by hand above)
+#   cqd_dir         : CQD simulation; `cqd_profiles` lists its kᵢ grid and the per-kᵢ screen files
+#   image_current_A : coil current of the §3 image panel (the closest measured current is used)
+const DATASETS = Dict(
+    "2025" => (
+        Y_FURNACETOSLIT = 224.0e-3,       # Furnace → slit                      [m]
+        Y_SGTOSCREEN    = 320.0e-3,       # SG magnet → screen                  [m]
+        Y_SGTOAPERTURE  = 42.0e-3,        # SG magnet → post-SG aperture        [m]
+        calibration     = :manual,
+        # REVIEW: 20260827 has the two-magnet (SG0 + SG1) layout and lies in the Aug–Sep 2026
+        # data used by the 2026 fit; the single-magnet 2025-setup runs are the legacy files
+        # (e.g. 20260220). Confirm which run belongs here.
+        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20260827", "data_processed.jld2"),
+        fit_prefix      = "FIT2025_ki_scale_",
+        cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2025_SETUP", "CQD_T205_7M"),
+        cqd_profiles    = "cqd_7M_up_profiles.jld2",
+        image_current_A = 0.5,
+    ),
+    "2026" => (
+        Y_FURNACETOSLIT = 541.75e-3,
+        Y_SGTOSCREEN    = 395.25e-3,
+        Y_SGTOAPERTURE  = 1.0e-3,
+        calibration     = :calibration,
+        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20261118", "data_processed.jld2"),
+        fit_prefix      = "FIT2026_ki_scale_",
+        cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP", "CQD_T205_8M_Bexp"),
+        cqd_profiles    = "cqd_8M_up_profiles.jld2",
+        image_current_A = 0.5,
+    ),
+)
+const DATASET = get(ENV, "SG_DATASET", DATASET_YEAR)
+haskey(DATASETS, DATASET) ||
+    error("Unknown data set \"$DATASET\". Valid options: $(join(sort(collect(keys(DATASETS))), ", ")).")
+const DS = DATASETS[DATASET]
 
+"""
+    latest_fit_dir(prefix; archive = "SG_ki_scale_results.jld2") -> String
+
+Newest run folder in `STUDIES_DIR` whose name starts with `prefix` and that contains `archive`.
+Run folders end in a `yyyymmddTHHMMSSsss` stamp, so sorting the names sorts them in time; a
+folder without the archive (a run that was interrupted) is skipped.
+"""
+function latest_fit_dir(prefix::AbstractString; archive::AbstractString = "SG_ki_scale_results.jld2")
+    runs = sort(filter(d -> startswith(d, prefix) && isfile(joinpath(STUDIES_DIR, d, archive)),
+                       readdir(STUDIES_DIR)))
+    isempty(runs) && error("No fit run \"$(prefix)*\" with $archive in $STUDIES_DIR")
+    return joinpath(STUDIES_DIR, last(runs))
+end
+
+# Input archives of the selected data set
+const FIT_DIR         = latest_fit_dir(DS.fit_prefix)
+const FIT_ARCHIVE     = joinpath(FIT_DIR, "SG_ki_scale_results.jld2")
+const EXPERIMENT_FILE = DS.experiment_file
+for p in (FIT_ARCHIVE, EXPERIMENT_FILE, joinpath(DS.cqd_dir, DS.cqd_profiles))
+    isfile(p) || error("Input file for data set $DATASET not found: $p")
+end
+@info "Data set" DATASET calibration = DS.calibration experiment = EXPERIMENT_FILE fit = FIT_ARCHIVE cqd = DS.cqd_dir
 
 const TEMP_DIR = joinpath(@__DIR__,"artifacts", "JuliaTemp")
 isdir(TEMP_DIR) || mkpath(TEMP_DIR);
@@ -119,6 +186,10 @@ include("./Modules/JLD2_MyTools.jl")
 include("./Modules/MyExperimentalAnalysis.jl")
 include("./Modules/TheoreticalSimulation.jl")
 using .TheoreticalSimulation
+# Field/gradient calibration of the selected data set: used by every BvsI/GvsI call below (§2, §5)
+TheoreticalSimulation.set_magnetic_field!(DS.calibration)
+TheoreticalSimulation.magnetic_field_mode() == DS.calibration ||
+    error("Magnetic-field calibration is $(TheoreticalSimulation.magnetic_field_mode()), expected $(DS.calibration)")
 TheoreticalSimulation.SAVE_FIG = SAVE_FIG
 TheoreticalSimulation.FIG_EXT  = first(FIG_EXTS)
 TheoreticalSimulation.OUTDIR   = OUTDIR
@@ -145,78 +216,90 @@ atom            = "39K"
 K39_params      = TheoreticalSimulation.AtomParams(atom)          # [R μn γn Ispin Ahfs M]
 quantum_numbers = TheoreticalSimulation.fmf_levels(K39_params)
 
-# ── Camera and pixel geometry ───────────────────────────────────────────────────────────────────
-# Intrinsic camera properties
-cam_pixelsize        = 6.5e-6 ;          # Physical pixel size of camera [m]
-nx_pixels, nz_pixels = (2160, 2560) ;    # (Nx, Nz) pixels
-# Simulation resolution
-sim_bin_x, sim_bin_z = (1, 1) ;          # Camera binning
-sim_pixelsize_x, sim_pixelsize_z = (sim_bin_x, sim_bin_z) .* cam_pixelsize ;  # Effective pixel size after binning [m]
-# Image dimensions (adjusted for binning)
-x_pixels = Int(nx_pixels / sim_bin_x) ;  # Number of x-pixels after binning
-z_pixels = Int(nz_pixels / sim_bin_z) ;  # Number of z-pixels after binning
-# Spatial axes shifted to center the pixels
-x_position = pixel_coordinates(x_pixels, sim_bin_x, sim_pixelsize_x) ;
-z_position = pixel_coordinates(z_pixels, sim_bin_z, sim_pixelsize_z) ;
+##################################################################################################
+# STERN–GERLACH EXPERIMENT
+##################################################################################################
+
+# ── Camera: intrinsic properties ────────────────────────────────────────────────────────────────
+const CAM_PIXEL_SIZE  = 6.5e-6            # Physical pixel size                 [m]
+const CAM_NX_PIXELS   = 2160              # Number of pixels along x
+const CAM_NZ_PIXELS   = 2560              # Number of pixels along z
+
+# ── Simulation resolution (camera binning) ──────────────────────────────────────────────────────
+const SIM_BIN_X       = 1                 # Binning along x
+const SIM_BIN_Z       = 1                 # Binning along z
+const SIM_PIXEL_X     = SIM_BIN_X * CAM_PIXEL_SIZE      # Effective pixel size along x [m]
+const SIM_PIXEL_Z     = SIM_BIN_Z * CAM_PIXEL_SIZE      # Effective pixel size along z [m]
+const SIM_NX_PIXELS   = CAM_NX_PIXELS ÷ SIM_BIN_X       # Number of x-pixels after binning
+const SIM_NZ_PIXELS   = CAM_NZ_PIXELS ÷ SIM_BIN_Z       # Number of z-pixels after binning
+
+# Spatial axes, shifted to the pixel centres [m]
+const X_POSITION      = pixel_coordinates(SIM_NX_PIXELS, SIM_BIN_X, SIM_PIXEL_X)
+const Z_POSITION      = pixel_coordinates(SIM_NZ_PIXELS, SIM_BIN_Z, SIM_PIXEL_Z)
+
 println("""
 ***************************************************
 CAMERA FEATURES
-    Number of pixels        : $(nx_pixels) × $(nz_pixels)
-    Pixel size              : $(1e6*cam_pixelsize) μm
- 
+    Number of pixels        : $(CAM_NX_PIXELS) × $(CAM_NZ_PIXELS)
+    Pixel size              : $(1e6*CAM_PIXEL_SIZE) μm
+
 SIMULATION INFORMATION
-    Binning                 : $(sim_bin_x) × $(sim_bin_z)
-    Effective pixels        : $(x_pixels) × $(z_pixels)
-    Pixel size              : $(1e6*sim_pixelsize_x)μm × $(1e6*sim_pixelsize_z)μm
-    xlims                   : ($(round(minimum(1e6*x_position), digits=6)) μm, $(round(maximum(1e3*x_position), digits=4)) mm)
-    zlims                   : ($(round(minimum(1e6*z_position), digits=6)) μm, $(round(maximum(1e3*z_position), digits=4)) mm)
+    Binning                 : $(SIM_BIN_X) × $(SIM_BIN_Z)
+    Effective pixels        : $(SIM_NX_PIXELS) × $(SIM_NZ_PIXELS)
+    Pixel size              : $(1e6*SIM_PIXEL_X)μm × $(1e6*SIM_PIXEL_Z)μm
+    xlims                   : ($(round(1e3*minimum(X_POSITION), digits=4)) mm, $(round(1e3*maximum(X_POSITION), digits=4)) mm)
+    zlims                   : ($(round(1e3*minimum(Z_POSITION), digits=4)) mm, $(round(1e3*maximum(Z_POSITION), digits=4)) mm)
 ***************************************************
 """)
 
-# ── Apparatus ───────────────────────────────────────────────────────────────────────────────────
-T_K = 273.15 + 205                 # furnace temperature (K)
-const x_furnace = 2.0e-3           # furnace aperture (m)
-const z_furnace = 100e-6
-const x_slit    = 4.0e-3           # pre-SG slit (m)
-const z_slit    = 300e-6
-const R_aper         = 5.8e-3/2    # post-SG circular aperture radius (m)
-const y_SGToAperture = 42.0e-3
-const y_FurnaceToSlit = 224.0e-3   # propagation distances (m)
-const y_SlitToSG      = 44.0e-3
-const y_SG            = 7.0e-2
-const y_SGToScreen    = 32.0e-2
-const R_tube = 35e-3/2             # connecting pipe radius (m)
-effusion_params = BeamEffusionParams(x_furnace, z_furnace, x_slit, z_slit, y_FurnaceToSlit, T_K, K39_params)
+# ── Apparatus geometry common to every setup ────────────────────────────────────────────────────
+const T_CELSIUS    = 205.0             # Furnace temperature                 [°C]
+const T_K          = 273.15 + T_CELSIUS  # Furnace temperature               [K]
+const X_FURNACE    = 2.0e-3            # Furnace aperture (x)                [m]
+const Z_FURNACE    = 100e-6            # Furnace aperture (z)                [m]
+const X_SLIT       = 4.0e-3            # Pre-SG slit (x)                     [m]
+const Z_SLIT       = 300e-6            # Pre-SG slit (z)                     [m]
+const R_APERTURE   = 5.8e-3 / 2        # Post-SG circular aperture radius    [m]
+const Y_SLITTOSG   = 44.0e-3           # Slit → SG magnet                    [m]
+const Y_SG         = 7.0e-2            # SG magnet length                    [m]
+const R_TUBE       = 35e-3 / 2         # Connecting pipe radius              [m]
+
+# ── Apparatus geometry that depends on the data set (DATASETS table in §0 Paths) ────────────────
+const Y_FURNACETOSLIT = DS.Y_FURNACETOSLIT
+const Y_SGTOSCREEN    = DS.Y_SGTOSCREEN
+const Y_SGTOAPERTURE  = DS.Y_SGTOAPERTURE
+
+effusion_params = BeamEffusionParams(X_FURNACE,Z_FURNACE,X_SLIT,Z_SLIT,Y_FURNACETOSLIT,T_K,K39_params);
 println("""
 ***************************************************
-SETUP FEATURES
-    Temperature             : $(T_K)
-    Furnace aperture (x,z)  : ($(1e3*x_furnace)mm , $(1e6*z_furnace)μm)
-    Slit (x,z)              : ($(1e3*x_slit)mm , $(1e6*z_slit)μm)
-    Post-SG aperture radius : $(1e3*R_aper)mm
-    Furnace → Slit          : $(1e3*y_FurnaceToSlit)mm
-    Slit → SG magnet        : $(1e3*y_SlitToSG)mm
-    SG magnet               : $(1e3*y_SG)mm
-    SG magnet → Screen      : $(1e3*y_SGToScreen)mm
-    SG magnet → Aperture    : $(1e3*y_SGToAperture)mm
-    Tube radius             : $(1e3*R_tube)mm
+SETUP FEATURES (data set $(DATASET), field calibration :$(DS.calibration))
+    Temperature             : $(T_K) K
+    Furnace aperture (x,z)  : ($(1e3*X_FURNACE)mm , $(1e6*Z_FURNACE)μm)
+    Slit (x,z)              : ($(1e3*X_SLIT)mm , $(1e6*Z_SLIT)μm)
+    Post-SG aperture radius : $(1e3*R_APERTURE)mm
+    Furnace → Slit          : $(1e3*Y_FURNACETOSLIT)mm
+    Slit → SG magnet        : $(1e3*Y_SLITTOSG)mm
+    SG magnet               : $(1e3*Y_SG)mm
+    SG magnet → Screen      : $(1e3*Y_SGTOSCREEN)mm
+    SG magnet → Aperture    : $(1e3*Y_SGTOAPERTURE)mm
+    Tube radius             : $(1e3*R_TUBE)mm
 ***************************************************
 """)
-
-TheoreticalSimulation.DEFAULT_camera_pixel_size = cam_pixelsize
-TheoreticalSimulation.DEFAULT_x_pixels          = nx_pixels
-TheoreticalSimulation.DEFAULT_z_pixels          = nz_pixels
-TheoreticalSimulation.DEFAULT_x_furnace         = x_furnace
-TheoreticalSimulation.DEFAULT_z_furnace         = z_furnace
-TheoreticalSimulation.DEFAULT_x_slit            = x_slit
-TheoreticalSimulation.DEFAULT_z_slit            = z_slit
-TheoreticalSimulation.DEFAULT_y_FurnaceToSlit   = y_FurnaceToSlit
-TheoreticalSimulation.DEFAULT_y_SlitToSG        = y_SlitToSG
-TheoreticalSimulation.DEFAULT_y_SG              = y_SG
-TheoreticalSimulation.DEFAULT_y_SGToScreen      = y_SGToScreen
-TheoreticalSimulation.DEFAULT_R_tube            = R_tube
-TheoreticalSimulation.DEFAULT_c_aperture        = R_aper
-TheoreticalSimulation.DEFAULT_y_SGToAperture    = y_SGToAperture
+# Setting the variables for the module
+TheoreticalSimulation.DEFAULT_camera_pixel_size = CAM_PIXEL_SIZE;
+TheoreticalSimulation.DEFAULT_x_pixels          = CAM_NX_PIXELS;
+TheoreticalSimulation.DEFAULT_z_pixels          = CAM_NZ_PIXELS;
+TheoreticalSimulation.DEFAULT_x_furnace         = X_FURNACE;
+TheoreticalSimulation.DEFAULT_z_furnace         = Z_FURNACE;
+TheoreticalSimulation.DEFAULT_x_slit            = X_SLIT;
+TheoreticalSimulation.DEFAULT_z_slit            = Z_SLIT;
+TheoreticalSimulation.DEFAULT_y_FurnaceToSlit   = Y_FURNACETOSLIT;
+TheoreticalSimulation.DEFAULT_y_SlitToSG        = Y_SLITTOSG;
+TheoreticalSimulation.DEFAULT_y_SG              = Y_SG;
+TheoreticalSimulation.DEFAULT_y_SGToScreen      = Y_SGTOSCREEN;
+TheoreticalSimulation.DEFAULT_R_tube            = R_TUBE;
+TheoreticalSimulation.DEFAULT_c_aperture        = R_APERTURE;
+TheoreticalSimulation.DEFAULT_y_SGToAperture    = Y_SGTOAPERTURE;
 
 
 ##################################################################################################
@@ -457,6 +540,7 @@ function write_manifest(; extras...)
         println(io, "Script     : ", @__FILE__)
         println(io)
         println(io, "INPUTS")
+        println(io, "  data set   : ", DATASET, "   (field calibration :", DS.calibration, ")")
         println(io, "  experiment : ", EXPERIMENT_FILE)
         println(io, "  fit archive: ", FIT_ARCHIVE)
         if @isdefined(cqd_ki_path)
@@ -521,7 +605,7 @@ let
     hspan!(ax, -3.0, 3.0; color = (:gray36, 0.55))
  
     # Pre-SG slit, drawn on top of the band
-    hw_x, hw_z = 1e3 * x_slit / 2, 1e3 * z_slit / 2
+    hw_x, hw_z = 1e3 * X_SLIT / 2, 1e3 * Z_SLIT / 2
     poly!(ax, Point2f.([-hw_x, -hw_x, hw_x, hw_x], [-hw_z, hw_z, hw_z, -hw_z]);
         color = :white, strokecolor = :black, strokewidth = 1.5)
  
@@ -966,8 +1050,10 @@ end
 
 
 exp_data = load_experiment(EXPERIMENT_FILE)
- # Coil-current index shown in the manuscript figure; top-level so §8 can record it.
-NI_IDX = 29 # 16
+# Coil-current index shown in the manuscript figure, chosen by current (DS.image_current_A) so it
+# is the same setting in every experiment file; top-level so §8 can record it.
+NI_IDX = argmin(abs.(exp_data[:Currents] .- DS.image_current_A))
+@info "Image current" target_A = DS.image_current_A NI_IDX I_A = exp_data[:Currents][NI_IDX]
 
 let
     I_sel  = exp_data[:Currents][NI_IDX]
@@ -1041,45 +1127,79 @@ let
     resize_to_layout!(fig)
 
     display(fig)
-    savefig(fig, "SG_img_ftotal.png")
+    savefig(fig, "SG_img_ftotal")
 end
 ##################################################################################################
 ## §4  COIL CURRENTS AND CQD INDUCTION-TERM RUN (shared by §5 and §6)
 ##################################################################################################
-Icoils = [0.00,
-          0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009,
-          0.010, 0.015, 0.020, 0.025, 0.030, 0.035, 0.040, 0.045, 0.050,
-          0.055, 0.060, 0.065, 0.070, 0.075, 0.080, 0.085, 0.090, 0.095,
-          0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55,
-          0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00]
-nI = length(Icoils)
-Ic = Icoils[2:end]                 # non-zero currents (log axes)
 
-# Induction-term grids, one per simulation batch. Naming both (rather than assigning `ki_list`
-# twice) keeps it unambiguous which grid `KI_IDX` indexes into.
-const KI_LIST_6M = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
-    0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0,
-    1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0,
-    2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0,
-    3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 4.0,
-    4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5.0,
-    5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 6.0,
-    6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 7.0,
-    7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 8.0,
-    8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 9.0,
-    9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 10.0,
-    100.0, 1000.0, 10000.0, 100000.0]              # 6M-trajectory batch
-const KI_LIST_7M = collect(1.0:0.1:5.0)            # 7M-trajectory batch (the one used below)
+"""
+    load_cqd_run(sim_dir, profiles_file, ki_target; branch = "up") -> NamedTuple
 
-ki_list = KI_LIST_7M
+Pick, from the kᵢ grid of the CQD simulation in `sim_dir`, the value closest to `ki_target`
+and load its screen file. Works for both simulation layouts:
 
-KI_IDX  = 11                       # → ki = 2.0e-6 ; file suffix "ki011"
-ki_fit  = ki_list[KI_IDX] * 1e-6
-@info "Induction term" ki = ki_fit  # FIX: was `ki_selected`, undefined
-              
-cqd_ki_path = joinpath(BASE_PATH, "SIMULATIONS", "2025_SETUP", "CQD_T205_7M", "up",
-                       "cqd_7000000_ki$(lpad(KI_IDX, 3, '0'))_up_screen.jld2");   # 7M batch → KI_LIST_7M
-cqd_ki = load(cqd_ki_path,"screen")[:data];
+- 2026Q2 runs store the grid in SI as `meta/ki` (1e-8 … 1),
+- 2025 runs store it in units of 1e-6 as `meta/induction_coeff` (1.0 … 5.0).
+
+`meta/files` lists the `*_screen.jld2` file of every grid value, in the same order. The grid is
+log-spaced, so "closest" is measured by ratio (log distance). The screen file is checked against
+the grid: its stored kᵢ (when present) must equal the selected value.
+
+Returns `(; ki_grid, files, j, ki_sim, path, currents, data, N)`, where `data[i]` holds one row
+per atom reaching the screen at `currents[i]`, 11 columns (SI):
+`x0, y0, z0 │ v0x, v0y, v0z │ θe, θn │ x_screen, z_screen │ v_z_exit`.
+"""
+function load_cqd_run(sim_dir::AbstractString, profiles_file::AbstractString, ki_target::Real;
+                      branch::AbstractString = "up")
+    ki_grid, files = jldopen(joinpath(sim_dir, profiles_file), "r") do f
+        m = f["meta"]
+        kis = haskey(m, "ki")              ? m["ki"] :
+              haskey(m, "induction_coeff") ? 1e-6 .* m["induction_coeff"] :
+              error("No kᵢ grid (meta/ki or meta/induction_coeff) in $profiles_file")
+        (collect(Float64, kis), collect(String, m["files"]))
+    end
+    length(ki_grid) == length(files) || error("kᵢ grid and file list differ in length in $profiles_file")
+
+    j      = argmin(abs.(log.(ki_grid) .- log(ki_target)))
+    path   = joinpath(sim_dir, branch, files[j])
+    isfile(path) || error("CQD screen file not found: $path")
+    @info "Loading CQD screen data (large file, about a minute)" ki_target ki_sim = ki_grid[j] ratio = ki_grid[j] / ki_target file = files[j]
+
+    screen = load(path, "screen")
+    if haskey(screen, :ki)
+        isapprox(screen[:ki], ki_grid[j]; rtol = 1e-9) ||
+            error("kᵢ stored in $(files[j]) ($(screen[:ki])) does not match the grid value $(ki_grid[j])")
+    end
+    haskey(screen, :Icoils) || error("No :Icoils in $(files[j]); cannot pair rows with currents")
+    currents = collect(Float64, screen[:Icoils])
+    data     = screen[:data]
+    length(data) == length(currents) || error("$(files[j]): $(length(data)) data blocks for $(length(currents)) currents")
+
+    return (; ki_grid, files, j, ki_sim = ki_grid[j], path, currents, data, N = get(screen, :N, missing))
+end
+
+# kᵢ used for τ_c (§5) and to pick the simulated kᵢ (§4): the hand-set KI_FIT of §0 if there is
+# one, otherwise fit/cqd/ki of the latest fit archive (2025: 1.739e-6, 2026: 1.430e-6). A hand-set
+# value more than 1 % away from the archive is flagged.
+const KI_FIT_ARCHIVE = jldopen(f -> f["fit/cqd/ki"], FIT_ARCHIVE, "r")
+const KI_FIT_SOURCE  = (@isdefined(KI_FIT) && KI_FIT !== nothing) ? :hand : :archive
+if KI_FIT_SOURCE === :hand
+    (KI_FIT isa Real && KI_FIT > 0) || error("KI_FIT must be a positive number or unset, got $(repr(KI_FIT))")
+    isapprox(KI_FIT, KI_FIT_ARCHIVE; rtol = 0.01) ||
+        @warn "Hand-set KI_FIT differs from the fit archive by more than 1 %" KI_FIT KI_FIT_ARCHIVE ratio = KI_FIT / KI_FIT_ARCHIVE
+else
+    KI_FIT = KI_FIT_ARCHIVE
+end
+@info "Fitted kᵢ" DATASET KI_FIT source = KI_FIT_SOURCE KI_FIT_ARCHIVE archive = basename(FIT_DIR)
+
+cqd_run      = load_cqd_run(DS.cqd_dir, DS.cqd_profiles, KI_FIT)
+cqd_ki_path  = cqd_run.path               # recorded by the manifest (§8)
+cqd_ki       = cqd_run.data               # OrderedDict{Int, Matrix}: cqd_ki[i] ↔ CQD_currents[i]
+CQD_currents = cqd_run.currents           # all simulated currents [A], including I = 0
+I_POS        = findall(>(0), CQD_currents)   # I = 0 excluded: B → 0 and τ_c diverges there
+Ic           = CQD_currents[I_POS]        # non-zero currents (log axes) [A]
+@info "CQD run" DATASET KI_FIT ki_sim = cqd_run.ki_sim N = cqd_run.N n_currents = length(CQD_currents) atoms_per_current = extrema(size(cqd_ki[i], 1) for i in I_POS)
 
 standard_error(x) = std(x; corrected = true) / sqrt(length(x))
 
@@ -1088,69 +1208,88 @@ standard_error(x) = std(x; corrected = true) / sqrt(length(x))
 ## §5  COLLAPSE TIME vs TIME OF FLIGHT  →  collapse_time, time_flight, collapse_cycles
 ##################################################################################################
 cqd_times = let
-    # τ_c = 1 / (k_i |γ_e| B_z(I)) ; Δt_SG = L_SG / v_y, column 5 of the screen array
-    # REVIEW: confirm column 5 is v_y (m/s) in the screen-array layout.
-    V_COL = 5;
-    collapse_time = inv.(ki_fit * abs(γₑ) * TheoreticalSimulation.BvsI.(Ic));
-    tof_samples   = [y_SG ./ cqd_ki[ic][:, V_COL] for ic in 2:nI]; 
-    travel_times  = mean.(tof_samples);
-    travel_err    = standard_error.(tof_samples);
-    n_collapses   = travel_times ./ collapse_time;
- 
-    @info @sprintf("Mean time of flight in the SG region: (%d ± %d) μs", 1e6 * mean(travel_times), 1e6 * std(travel_times))
- 
-    log_ticks_I = latex_log_ticks(-3:0)
- 
-    # ── collapse time ───────────────────────────────────────────────────────────────────────
-    fig = Figure(size=(800,450))
-    ax  = Axis(fig[1, 1]; xlabel = "SG current (A)", ylabel = "Collapse time (μs)",
-        xscale = log10, yscale = log10, xticks = log_ticks_I, yticks = latex_log_ticks(0:2))
-    lines!(ax, Ic, 1e6 .* collapse_time; color = :blue, linewidth = 2, label = L"Collapse time $\tau_{c}$")
-    limits!(ax, 1e-3, 1, 1, 3500)
-    axislegend(ax)
+    # τ_c   = 1 / (k_i |γ_e| B_z(I)), with the kᵢ of §4 and the data set's field calibration.
+    # Δt_SG = Y_SG / v_y per atom: v_y is not changed by the SG force, so v_y = v0y (column 5 of
+    #         the screen array, see load_cqd_run). Only atoms reaching the screen are included.
+    V_COL = 5
+    collapse_time = inv.(KI_FIT * abs(γₑ) * TheoreticalSimulation.BvsI.(Ic))
+    tof_samples   = [Y_SG ./ cqd_ki[i][:, V_COL] for i in I_POS]   # same order as Ic
+    travel_times  = mean.(tof_samples)
+    travel_std    = std.(tof_samples)               # spread of Δt_SG among the atoms (drawn as the band)
+    travel_err    = standard_error.(tof_samples)    # uncertainty of the mean (returned, too thin to draw)
+    n_collapses   = travel_times ./ collapse_time
+    @info @sprintf("Time of flight in the SG region: %.1f μs at I = %.3g A → %.1f μs at I = %.3g A (atom-to-atom spread ≈ ±%.1f μs)",
+        1e6 * first(travel_times), first(Ic), 1e6 * last(travel_times), last(Ic), 1e6 * median(travel_std))
+
+    # ── common styling ──────────────────────────────────────────────────────────────────────────
+    fig_size  = (800, 450)                                          # same as the other panels of the script
+    COL_TAU, COL_TOF, COL_N = :darkgreen, :dodgerblue3, :red      # same colour for a quantity in every panel
+    LW = 2
+    # log axes: decade labels plus 2…9 minor ticks and grid
+    logx(pows) = (xscale = log10, xticks = latex_log_ticks(pows),
+                  xminorticksvisible = true, xminorticks = IntervalsBetween(9), xminorgridvisible = true)
+    logy(ticks) = (yscale = log10, yticks = ticks,
+                   yminorticksvisible = true, yminorticks = IntervalsBetween(9), yminorgridvisible = true)
+    # y limits from the data (they differ between data sets): 30 % margin on a log axis
+    padded(vs...) = (minimum(minimum, vs) / 1.3, maximum(maximum, vs) * 1.3)
+    XLIM   = (1e-3, 1.0)
+    XLIM_M = (XLIM[1] / 1.15, XLIM[2] * 1.15)    # extra room so edge markers are not cut by the frame
+
+    τc_us    = 1e6 .* collapse_time
+    tof, spr = 1e6 .* travel_times, 1e6 .* travel_std
+
+    # ── collapse time ───────────────────────────────────────────────────────────────────
+    fig = Figure(size = fig_size)
+    τc_ms = 1e3 .* collapse_time
+    ax  = Axis(fig[1, 1]; xlabel = "SG current (A)", ylabel = L"Collapse time $\tau_{c}$ (ms)",
+        logx(-3:0)..., logy(decade_ticks(τc_ms))...)
+    lines!(ax, Ic, τc_ms; color = COL_TAU, linewidth = LW)
+    limits!(ax, XLIM, padded(τc_ms))
     display(fig)
     savefig(fig, "collapse_time")
- 
-    # ── time of flight ──────────────────────────────────────────────────────────────────────
-    tof, err = 1e6 .* travel_times, 1e6 .* travel_err
-    fig = Figure(size=(800,450))
-    ax  = Axis(fig[1, 1]; xlabel = "SG current (A)", ylabel = "Time of flight (μs)",
-        xscale = log10, xticks = log_ticks_I)
-    band!(ax, Ic, tof .- err, tof .+ err; color = (:dodgerblue3, 0.1))
-    lines!(ax, Ic, tof; color = :dodgerblue3, linewidth = 2, label = L"Time of flight $\Delta t_{\mathrm{SG}}$")
-    scatter!(ax, Ic, tof; color = :white, strokecolor = :dodgerblue3, strokewidth = 1, markersize = 6)
-    xlims!(ax, 1e-3, 1)
+
+    # ── time of flight ──────────────────────────────────────────────────────────────────
+    fig = Figure(size = fig_size)
+    ax  = Axis(fig[1, 1]; xlabel = "SG current (A)", ylabel = L"Time of flight $\Delta t_{\mathrm{SG}}$ (μs)",
+        logx(-3:0)...)
+    band!(ax, Ic, tof .- spr, tof .+ spr; color = (COL_TOF, 0.15), label = "±1 std among atoms")
+    scatterlines!(ax, Ic, tof; color = COL_TOF, linewidth = LW, markercolor = :white,
+        strokecolor = COL_TOF, strokewidth = 1, markersize = 6, label = "Mean")
+    xlims!(ax, XLIM_M...)
     axislegend(ax; position = :lb)
     display(fig)
     savefig(fig, "time_flight")
- 
-    # ── both on one axis (display only) ─────────────────────────────────────────────────────
-    fig = Figure(size=(800,450))
+
+    # ── both on one axis (display only) ─────────────────────────────────────────────────
+    fig = Figure(size = fig_size)
     ax  = Axis(fig[1, 1]; xlabel = "SG current (A)", ylabel = "Time (μs)",
-        xscale = log10, yscale = log10, xticks = log_ticks_I, yticks = latex_log_ticks(0:2))
-    band!(ax, Ic, tof .- err, tof .+ err; color = (:dodgerblue3, 0.1))
-    lines!(ax, Ic, tof; color = :dodgerblue3, linewidth = 2, label = L"Time of flight $\Delta t_{\mathrm{SG}}$")
-    lines!(ax, Ic, 1e6 .* collapse_time; color = :darkgreen, linewidth = 2, label = L"Collapse time $\tau_{c}$")
-    limits!(ax, 1e-3, 1, 1, 4000)
+        logx(-3:0)..., logy(decade_ticks(tof, τc_us))...)
+    band!(ax, Ic, tof .- spr, tof .+ spr; color = (COL_TOF, 0.15))
+    lines!(ax, Ic, tof;   color = COL_TOF, linewidth = LW, label = L"Time of flight $\Delta t_{\mathrm{SG}}$")
+    lines!(ax, Ic, τc_us; color = COL_TAU, linewidth = LW, label = L"Collapse time $\tau_{c}$")
+    limits!(ax, XLIM, padded(tof .- spr, τc_us))
     axislegend(ax; position = :lb)
     display(fig)
- 
-    # ── number of collapse cycles Δt_SG / τ_c ───────────────────────────────────────────────
-    fig = Figure(size = (800, 450))
-    ax  = Axis(fig[1, 1]; xlabel = "SG current (A)", ylabel = "Interaction time / collapse time",
-        xscale = log10, yscale = log10,
-        xticks = latex_log_ticks(-2:0), yticks = latex_log_ticks(-1:2),
-        xgridvisible = true, xminorgridvisible = true, xminorticksvisible = true, xminorticks = IntervalsBetween(9),
-        ygridvisible = true, yminorgridvisible = true, yminorticksvisible = true, yminorticks = IntervalsBetween(9),
-    )
-    hspan!(ax, 0.1, 1; color = (:black, 0.2))          # fewer than one collapse per transit
-    lines!(ax, Ic, n_collapses; color = :red, linewidth = 2, label = L"$\Delta t_{\mathrm{SG}} / \tau_{c}$")
-    limits!(ax, 1e-2, 1, 0.7, 40)
-    axislegend(ax; position = :lt)
+
+    # ── number of collapse cycles Δt_SG / τ_c ───────────────────────────────────────────
+    I_MIN    = 20e-3                                         # x range of this panel: 20 mA – 1 A
+    shown    = Ic .>= I_MIN
+    ylo, yhi = padded(n_collapses[shown], [1.0])             # keep N = 1 in view
+    fig = Figure(size = fig_size, figure_padding = (16, 32, 16, 16))   # extra right room for the "1000" label
+    # x ticks at positions in A, labelled in mA; minor ticks stay at 1…9 × 10ᵈ
+    I_TICKS = ([0.020, 0.040, 0.080, 0.100, 0.200, 0.400, 0.800, 1.000],
+               ["20", "40", "80", "100", "200", "400", "800", "1000"])
+    x_axis  = merge(logx(-2:0), (xticks = I_TICKS, xminorticks = [k * 10.0^d for d in -3:0 for k in 1:9]))
+    ax  = Axis(fig[1, 1]; xlabel = "SG current (mA)",
+        ylabel = "Number of collapse cycles",
+        x_axis..., logy(decade_ticks(n_collapses[shown], 1.0))...)
+    hlines!(ax, 1; color = :black, linestyle = :dash, linewidth = 1.5)   # one collapse per transit
+    lines!(ax, Ic, n_collapses; color = COL_N, linewidth = LW)
+    limits!(ax, (I_MIN, XLIM[2]), (ylo, yhi))
     display(fig)
     savefig(fig, "collapse_cycles")
- 
-    (; collapse_time, travel_times, n_collapses)
+
+    (; collapse_time, travel_times, travel_std, travel_err, n_collapses)
 end
 
 
@@ -1406,8 +1545,6 @@ function read_comparison(path::AbstractString)
     return (e, m)
 end
  
-
- 
  
 """
     plot_splitting(x_exp, xerr, z, zerr, x_model, cqd, qm; kwargs...) -> Figure
@@ -1551,8 +1688,9 @@ end
 # evaluated, which keeps every section independently runnable.
 let
     extras = Dict{Symbol,Any}()
-    @isdefined(ki_fit)  && (extras[:ki_fit]  = ki_fit)
-    @isdefined(KI_IDX)  && (extras[:ki_index] = KI_IDX)
+    extras[:dataset] = DATASET
+    @isdefined(KI_FIT_SOURCE) && (extras[:ki_fit] = KI_FIT; extras[:ki_fit_source] = KI_FIT_SOURCE)
+    @isdefined(cqd_run) && (extras[:ki_sim]  = cqd_run.ki_sim; extras[:ki_index] = cqd_run.j)
     @isdefined(NI_IDX)  && (extras[:image_current_index] = NI_IDX)
     @isdefined(T_K)     && (extras[:furnace_K] = T_K)
     write_manifest(; extras...)
