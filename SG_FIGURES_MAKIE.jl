@@ -106,7 +106,7 @@ isdir(OUTDIR) || mkpath(OUTDIR)
 #
 #   calibration     : `set_magnetic_field!` mode the simulations and fits of that data set used
 #                     (:manual = apparatus-manual B/G tables, :calibration = measured B/G tables)
-#   experiment_file : processed images shown in §3
+#   experiment_dir  : folder in BASE_PATH/EXPERIMENTS whose data_processed.jld2 holds the images shown in §3
 #   fit_prefix      : k_i-scale fit runs in STUDIES_DIR; the LATEST one (by its timestamp) is read
 #                     by §6 and §7
 #                     (its `fit/cqd/ki` is the kᵢ used by §4–§5, unless KI_FIT is set by hand above)
@@ -121,7 +121,7 @@ const DATASETS = Dict(
         # REVIEW: 20260827 has the two-magnet (SG0 + SG1) layout and lies in the Aug–Sep 2026
         # data used by the 2026 fit; the single-magnet 2025-setup runs are the legacy files
         # (e.g. 20260220). Confirm which run belongs here.
-        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20260220", "data_processed.jld2"),
+        experiment_dir  = "20260220",
         fit_prefix      = "FIT2025_ki_scale_",
         cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2025_SETUP", "CQD_T205_7M"),
         cqd_profiles    = "cqd_7M_up_profiles.jld2",
@@ -132,7 +132,7 @@ const DATASETS = Dict(
         Y_SGTOSCREEN    = 395.25e-3,
         Y_SGTOAPERTURE  = 1.0e-3,
         calibration     = :calibration,
-        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20261105", "data_processed.jld2"),
+        experiment_dir  = "20261105",
         fit_prefix      = "FIT2026_ki_scale_",
         cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP", "CQD_T205_8M_Bexp"),
         cqd_profiles    = "cqd_8M_up_profiles.jld2",
@@ -161,7 +161,7 @@ end
 # Input archives of the selected data set
 const FIT_DIR         = latest_fit_dir(DS.fit_prefix)
 const FIT_ARCHIVE     = joinpath(FIT_DIR, "SG_ki_scale_results.jld2")
-const EXPERIMENT_FILE = DS.experiment_file
+const EXPERIMENT_FILE = joinpath(BASE_PATH, "EXPERIMENTS", DS.experiment_dir, "data_processed.jld2")
 for p in (FIT_ARCHIVE, EXPERIMENT_FILE, joinpath(DS.cqd_dir, DS.cqd_profiles))
     isfile(p) || error("Input file for data set $DATASET not found: $p")
 end
@@ -309,10 +309,140 @@ TheoreticalSimulation.DEFAULT_y_SGToAperture    = Y_SGTOAPERTURE;
 ##       own section, immediately above the figures that use them.
 ##################################################################################################
  
+# ── Figure metadata ─────────────────────────────────────────────────────────────────────────────
+# Every file written by `savefig` is stamped with where it came from (script, git commit, data set,
+# experiment, fit archive, kᵢ …), so a figure that travels on its own can still be traced:
+#   PNG → iTXt chunks        (exiftool, most image viewers' "properties")
+#   PDF → document info dict (Acrobat ▸ Document Properties, pdfinfo)
+#   SVG → <title>/<desc>     (any text editor)
+const FIG_AUTHOR = "Kelvin Titimbo"
+const GIT_COMMIT = try
+    dir   = @__DIR__
+    hash  = readchomp(pipeline(`git -C $dir rev-parse --short HEAD`; stderr = devnull))
+    dirty = !isempty(readchomp(pipeline(`git -C $dir status --porcelain --untracked-files=no`; stderr = devnull)))
+    dirty ? hash * " (+ uncommitted changes)" : hash
+catch
+    "unknown"
+end
+
+"Ordered `key => value` strings describing the run that produced figure `name`."
+function figure_metadata(name::AbstractString)
+    md = OrderedDict{String,String}()
+    md["Title"]         = name
+    md["Author"]        = FIG_AUTHOR
+    md["Software"]      = "SG_FIGURES_MAKIE.jl - Julia $(VERSION), CairoMakie $(pkgversion(CairoMakie))"
+    md["Creation Time"] = Dates.format(Dates.now(), "yyyy-mm-ddTHH:MM:SS")
+    md["Run stamp"]     = RUN_STAMP
+    md["Script"]        = @__FILE__
+    md["Git commit"]    = GIT_COMMIT
+    md["Data set"]      = "$DATASET (field calibration: $(DS.calibration))"
+    md["Experiment round"] = DS.experiment_dir
+    md["Experiment"]    = EXPERIMENT_FILE
+    md["Fit archive"]   = FIT_ARCHIVE
+    @isdefined(cqd_ki_path) && (md["CQD screen"] = cqd_ki_path)
+    @isdefined(KI_FIT_SOURCE) &&
+        (md["ki fit"] = "$(KI_FIT) (source: $(KI_FIT_SOURCE); fit archive: $(KI_FIT_ARCHIVE))")
+    return md
+end
+
+# PNG: iTXt (UTF-8) chunks inserted right after IHDR. CRC-32 as in the PNG spec (ISO 3309).
+const _PNG_CRC = let t = Vector{UInt32}(undef, 256)
+    for n in 0:255
+        c = UInt32(n)
+        for _ in 1:8
+            c = isodd(c) ? 0xedb88320 ⊻ (c >> 1) : c >> 1
+        end
+        t[n+1] = c
+    end
+    t
+end
+_png_crc(bytes) = ~foldl((c, b) -> _PNG_CRC[((c ⊻ b) & 0xff) + 1] ⊻ (c >> 8), bytes; init = 0xffffffff)
+
+function _png_chunk(type::String, data::Vector{UInt8})
+    td = vcat(Vector{UInt8}(type), data)
+    return vcat(reinterpret(UInt8, [hton(UInt32(length(data)))]), td, reinterpret(UInt8, [hton(_png_crc(td))]))
+end
+
+function stamp_png!(path, md)
+    bytes = read(path)
+    bytes[1:8] == UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] || error("not a PNG: $path")
+    ihdr_end = 8 + 8 + 13 + 4                                   # signature + IHDR chunk
+    chunks = UInt8[]
+    for (k, v) in md                                            # keyword\0 flag method lang\0 tkey\0 text
+        key = first(replace(k, r"[^\x20-\x7e]" => "_"), 79)
+        append!(chunks, _png_chunk("iTXt", vcat(Vector{UInt8}(key), UInt8[0, 0, 0, 0, 0], Vector{UInt8}(v))))
+    end
+    write(path, vcat(bytes[1:ihdr_end], chunks, bytes[ihdr_end+1:end]))
+end
+
+# PDF: an incremental update appending a new info dictionary; the original bytes are untouched.
+# ASCII → literal string (escaped); anything else → UTF-16BE hex string with BOM
+_pdf_text(s) = isascii(s) ? "(" * replace(s, "\\" => "\\\\", "(" => "\\(", ")" => "\\)") * ")" :
+    "<FEFF" * join(string(u; base = 16, pad = 4) for u in transcode(UInt16, s)) * ">"
+_pdf_name(k) = "/" * replace(titlecase(k), r"[^A-Za-z0-9]" => "")
+
+function stamp_pdf!(path, md)
+    bytes = read(path); s = String(map(b -> b < 0x80 ? b : UInt8(0x3f), bytes))   # ASCII view, same offsets
+    prev  = parse(Int, last(collect(eachmatch(r"startxref\s+(\d+)", s))).captures[1])
+    root  = last(collect(eachmatch(r"/Root\s+(\d+\s+\d+)\s+R", s))).captures[1]
+    size  = parse(Int, last(collect(eachmatch(r"/Size\s+(\d+)", s))).captures[1])
+    std   = Dict("Title" => "Title", "Author" => "Author", "Software" => "Creator")
+    info  = IOBuffer()
+    print(info, "<< ")
+    for (k, v) in md
+        k == "Creation Time" && continue
+        print(info, get(std, k, nothing) === nothing ? _pdf_name(k) : "/" * std[k], " ", _pdf_text(v), "\n   ")
+    end
+    print(info, "/Subject ", _pdf_text("Stern-Gerlach figure, data set $DATASET, experiment $(DS.experiment_dir)"),
+          "\n   /Producer ", _pdf_text("cairo via CairoMakie"),
+          "\n   /CreationDate (D:", Dates.format(Dates.now(), "yyyymmddHHMMSS"), ") >>")
+    io = IOBuffer(); write(io, bytes)
+    bytes[end] == UInt8('\n') || write(io, "\n")
+    n = size; off_info = position(io)
+    write(io, "$n 0 obj\n", String(take!(info)), "\nendobj\n")
+    off_x = position(io)
+    if bytes[prev+1:min(end, prev + 4)] == codeunits("xref")       # classic cross-reference table
+        write(io, "xref\n$n 1\n", lpad(off_info, 10, '0'), " 00000 n\r\n",
+              "trailer\n<< /Size $(n+1) /Root $root R /Info $n 0 R /Prev $prev >>\n")
+    else                                                        # cross-reference stream (PDF ≥ 1.5)
+        row(off) = vcat(UInt8[1], reinterpret(UInt8, [hton(UInt32(off))]), UInt8[0, 0])
+        data = vcat(row(off_info), row(off_x))
+        write(io, "$(n+1) 0 obj\n<< /Type /XRef /Size $(n+2) /Index [$n 2] /W [1 4 2] /Root $root R ",
+              "/Info $n 0 R /Prev $prev /Length $(length(data)) >>\nstream\n")
+        write(io, data, "\nendstream\nendobj\n")
+    end
+    write(io, "startxref\n$off_x\n%%EOF\n")
+    write(path, take!(io))
+end
+
+# SVG: <title> and <desc> as the first children of the root <svg>.
+_xml(s) = replace(s, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")
+function stamp_svg!(path, md)
+    s = read(path, String)
+    r = findfirst(r"<svg\b[^>]*>", s); r === nothing && error("no <svg> tag in $path")
+    desc = join(("$k: $v" for (k, v) in md), "\n")
+    meta = "\n<title>$(_xml(md["Title"]))</title>\n<desc>\n$(_xml(desc))\n</desc>"
+    write(path, s[1:last(r)] * meta * s[nextind(s, last(r)):end])
+end
+
+"Embed `figure_metadata(name)` in `path`; a failure only warns, the figure itself is kept."
+function stamp_figure!(path, name)
+    ext = lowercase(lstrip(splitext(path)[2], '.'))
+    f = ext == "png" ? stamp_png! : ext == "pdf" ? stamp_pdf! : ext == "svg" ? stamp_svg! : nothing
+    f === nothing && return nothing
+    try
+        f(path, figure_metadata(name))
+    catch err
+        @warn "Could not embed metadata" path exception = err
+    end
+    return nothing
+end
+
 """
     savefig(fig, name; px_per_unit = FIG_PX_PER_UNIT, exts = FIG_EXTS)
  
 Write `fig` to `OUTDIR/name.<ext>` for every extension in `exts`. No-op when `SAVE_FIG == false`.
+Each file is stamped with `figure_metadata(name)` (PNG iTXt / PDF info / SVG <desc>).
  
 `px_per_unit` only affects raster formats; vector formats use `pt_per_unit` (CairoMakie default
 1), so for PDF/SVG the figure's `size` is its size in points. Pass `exts` explicitly to skip a
@@ -322,7 +452,9 @@ multi-megabyte raster for no gain.
 function savefig(fig, name::AbstractString; px_per_unit = FIG_PX_PER_UNIT, exts = FIG_EXTS)
     SAVE_FIG || return nothing
     for ext in exts
-        save(joinpath(OUTDIR, "$name.$ext"), fig; px_per_unit)
+        path = joinpath(OUTDIR, "$name.$ext")
+        save(path, fig; px_per_unit)
+        stamp_figure!(path, name)                # embed run metadata (see above)
     end
     return nothing
 end
