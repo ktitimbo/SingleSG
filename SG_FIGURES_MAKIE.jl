@@ -89,7 +89,7 @@ cd(@__DIR__)
 const BASE_PATH = raw"F:\SternGerlachExperiments"
 const STUDIES_DIR = joinpath(@__DIR__, "data_studies")
 
-DATASET_YEAR = "2025"                     # ← THE data-set switch: "2025" or "2026"
+DATASET_YEAR = "2026"                     # ← THE data-set switch: "2025" or "2026"
 KI_FIT     = 1.73e-6                    # ← optional hand-set kᵢ; leave unset (or `nothing`) to use
                                           #   fit/cqd/ki of the latest fit archive of the data set
 
@@ -121,7 +121,7 @@ const DATASETS = Dict(
         # REVIEW: 20260827 has the two-magnet (SG0 + SG1) layout and lies in the Aug–Sep 2026
         # data used by the 2026 fit; the single-magnet 2025-setup runs are the legacy files
         # (e.g. 20260220). Confirm which run belongs here.
-        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20260827", "data_processed.jld2"),
+        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20260220", "data_processed.jld2"),
         fit_prefix      = "FIT2025_ki_scale_",
         cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2025_SETUP", "CQD_T205_7M"),
         cqd_profiles    = "cqd_7M_up_profiles.jld2",
@@ -132,7 +132,7 @@ const DATASETS = Dict(
         Y_SGTOSCREEN    = 395.25e-3,
         Y_SGTOAPERTURE  = 1.0e-3,
         calibration     = :calibration,
-        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20261118", "data_processed.jld2"),
+        experiment_file = joinpath(BASE_PATH, "EXPERIMENTS", "20261105", "data_processed.jld2"),
         fit_prefix      = "FIT2026_ki_scale_",
         cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP", "CQD_T205_8M_Bexp"),
         cqd_profiles    = "cqd_8M_up_profiles.jld2",
@@ -712,7 +712,8 @@ end
 #   plot_heatmap_with_profile(img)    expects (x × z)  — image drawn with z vertical
 #   plot_image_with_z_profile(img')   expects (z × x)  — image drawn with z horizontal
 # In both cases the profile shown is the mean over x, i.e. the intensity distribution along z,
-# which is the quantity the splitting is measured from.
+# which is the quantity the splitting is measured from. For the 2026 data set the horizontal
+# panel (SG_img_profile_*) is mirrored left–right: the (z × x) array is reversed along z.
 
 """
     load_experiment(filepath) -> data
@@ -1068,7 +1069,9 @@ let
         display(fig)
         savefig(fig, "SG_img_$tag")
  
-        fig = plot_image_with_z_profile(img')
+        # 2026 data set: mirrored left–right (reversed along z) relative to the 2025 orientation
+        img_zx = DATASET == "2026" ? reverse(permutedims(img); dims = 1) : permutedims(img)
+        fig = plot_image_with_z_profile(img_zx)
         display(fig)
         savefig(fig, "SG_img_profile_$tag")
     end
