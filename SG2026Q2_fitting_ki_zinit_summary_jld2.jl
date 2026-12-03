@@ -67,7 +67,8 @@
 #       if there is none), as in SG2026Q2_experiment_summary.jl; error = larger
 #       of the propagated √(Σδ²)/n and the scatter std/√n of the repeats.
 #       The file's `centroid_fw_mm` (midpoint averaged over I ≥ 20 mA) is not used.
-#    3. F=1 deflection  z_F1 = −(z_F1,raw − z0),  δz² = δz_F1² + δz0²
+#    3. F=1 deflection  z_F1 = −(z_F1,raw − z0),  δz² = δz_F1² (+ δz0² only if FIT_ZINIT = false:
+#       the origin error is a common offset that the fitted z_init already absorbs)
 #    4. sorted by current, cut at I ≥ I_THRESHOLD, non-positive z removed
 #    5. δI from the file (`ErrorCurrentsPhys`, δI_MODE = :phys) or a fraction of
 #       I (δI_MODE = :frac, as in the averaged-curve script), and propagated:
@@ -120,6 +121,7 @@
 #      fig_ki_all_directories       kᵢ, s and z_init per directory, weighted mean of kᵢ
 #      fig_summary_all_directories  all directories' data + CQD/QM curves at the median kᵢ, z_init, s
 #      ki_all_directories.csv       one row per directory (kᵢ, s, errors, χ², ΔAIC, …)
+#      final_table.txt              kᵢ, s, z_init per directory (value ± stat ± sys) + weighted means
 #      SG_fit_export.jld2           per directory: fit values ± errors, z0, measured points
 #                                   (I, B, G, z_F1) and dense calibrated QM/CQD curves; under
 #                                   global/median, global/wmean, global/mean the parameters
@@ -201,10 +203,10 @@ summary_path(dir) = joinpath(BASE_PATH, "EXPDATA_ANALYSIS", "summary", dir, dir 
 # collected in one table (section ALL).
 #   EXPDATA_ANALYSIS/summary/<dir>/<dir>_report_summary.jld2
 const DATA_DIRECTORIES = [
-                        #   "20260819",
-                        #   "20260821", "20260826", "20260827", "20260831", "20260902",
-                        #   "20260903",
-                        #   "20261105",
+                          "20260819",
+                          "20260821", "20260826", "20260827", "20260831", "20260902",
+                          "20260903",
+                          "20261105",
                           "20261111", "20261112",
                           "20261113", "20261116", "20261118"
                         ]
@@ -248,7 +250,7 @@ const ZINIT_BOUNDS_DIR = Dict{String, Union{Float64, Tuple{Float64, Float64}}}(
     "20260826" => 0.007,
     "20260827" => 0.009,
     "20260831" => 0.008,
-    "20260902" => 0.0010,
+    "20260902" => 0.007,
     "20260903" => 0.0065,
     "20261105" => 0.007,
     "20261111" => 0.009,
@@ -286,6 +288,9 @@ const RUN_OUTDIR = joinpath(@__DIR__, "data_studies",
 _as_bracket(A::Real)  = (-abs(Float64(A)), abs(Float64(A)))
 _as_bracket(b::Tuple) = (Float64(b[1]), Float64(b[2]))
 zinit_bounds(dir::AbstractString) = _as_bracket(get(ZINIT_BOUNDS_DIR, dir, ZINIT_BOUNDS))
+let (lo, hi) = _as_bracket(ZINIT_BOUNDS)
+    lo < hi || error("ZINIT_BOUNDS gives ($lo, $hi): need lower < upper (and A ≠ 0)")
+end
 for d in keys(ZINIT_BOUNDS_DIR)
     lo, hi = zinit_bounds(d)
     lo < hi || error("ZINIT_BOUNDS_DIR[\"$d\"] gives ($lo, $hi): need lower < upper (and A ≠ 0)")
@@ -1703,8 +1708,11 @@ qm_meta = JLD2_MyTools.list_keys_jld_qm(table_qm_path);
 #   λs : spline smoothing (present in `meta` only)
 # -----------------------------------------------------------------------------
 cqd_info = JLD2_MyTools.list_keys_jld_cqd(table_cqd_path);
+# kᵢ is kept at full precision: it is used to build the table keys (make_keypath_cqd
+# formats it with %.12g), as interpolation nodes and on a log axis — rounding could
+# miss a key or turn a small kᵢ into 0. Round only for display.
 cqd_meta = OrderedDict{Symbol,Any}(
-    :ki => round.(cqd_info.ki, digits=3),
+    :ki => collect(Float64, cqd_info.ki),
     :nz => cqd_info.nz,
     :σw => round.(cqd_info.σw, digits=3),
     :λ0 => round.(cqd_info.λ0, digits=3),
@@ -1970,8 +1978,12 @@ function analyze_directory(DATA_DIR::AbstractString)
           cstr("   (M = $(M) ± $(δM); $(n_rep) repeats at I = $(I_ref) A)", :cyan)
 
     # ---- 3. F=1 deflection (positive for log–log) -------------------------------------
+    # δz0 is ONE offset common to every point (fully correlated), not an independent
+    # per-point error. With FIT_ZINIT the free z_init absorbs exactly such a rigid shift,
+    # so adding δz0 to each point would count it twice (inflated δz at low current →
+    # χ²_red, pulls and p-values too optimistic). It is folded in only when z_init ≡ 0.
     zF1_all  = -(zf1 .- z0)
-    δzF1_all = sqrt.(δzf1 .^ 2 .+ δz0^2)
+    δzF1_all = FIT_ZINIT ? copy(δzf1) : sqrt.(δzf1 .^ 2 .+ δz0^2)
 
     # ---- 4. sort, threshold, positivity ------------------------------------------------
     ord  = sortperm(ic_raw)
@@ -2056,7 +2068,8 @@ function analyze_directory(DATA_DIR::AbstractString)
     println("    Ic         coil current; points sorted, Ic ≥ $(I_THRESHOLD) A, non-positive z removed")
     println("    δIc        current uncertainty: ", δI_note)
     println("    z          F=1 deflection = −(x/M − z0), z0 = mean zero-current midpoint (see table above)")
-    println("    δz (pos.)  position error only: peak error ⊕ magnification error ⊕ origin error")
+    println("    δz (pos.)  position error only: peak error ⊕ magnification error",
+            FIT_ZINIT ? "  (origin error δz0 not added: z_init absorbs the common offset)" : " ⊕ origin error δz0")
     println("    dz/dI      local slope of z(I) from a weighted log–log smoothing spline")
     println("    δz total   √(δz(pos.)² + (dz/dI · δIc)²)  → used in every fit, error bar, pull and χ²")
     println(cstr("  nz, λ0 in the title: profile-extraction setting of the experiment (NZ_EXP, λ0_EXP)", :cyan))
@@ -2488,8 +2501,8 @@ function analyze_directory(DATA_DIR::AbstractString)
     sg_size = (1200, 600)
     sg_axis =(LOGX..., LOGY..., ylabel = L"Peak position $(\mathrm{mm})$", yticks = log_ticks,
                xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
-    # model curves of these two figures start 10 % below the current threshold
-    # (0.9·I_THRESHOLD, e.g. 0.018 A for 0.020 A). I_scan starts at I_THRESHOLD, so the
+    # model curves of these two figures start 5 % below the current threshold
+    # (0.95·I_THRESHOLD, e.g. 0.019 A for 0.020 A, the left edge of the axis). I_scan starts at I_THRESHOLD, so the
     # calibrated models are re-evaluated on their own grid; the gradient axis uses the
     # same grid converted point by point, G(I_sg).
     I_line_lo = 0.95 * I_THRESHOLD
@@ -2681,6 +2694,7 @@ function analyze_directory(DATA_DIR::AbstractString)
         f["settings/z0_err_method"] = z0_err_method
         f["settings/z0_mm"]         = z0
         f["settings/z0Err_mm"]      = δz0
+        f["settings/dz_includes_z0_err"] = !FIT_ZINIT
         f["settings/magnification"]    = M
         f["settings/magnificationErr"] = δM
         f["settings/I_threshold_A"] = I_THRESHOLD
@@ -2768,20 +2782,25 @@ function analyze_directory(DATA_DIR::AbstractString)
         n_points          = N_data,
         ki                = fit_cs.ki,              # ×10⁻⁶
         ki_err            = fit_cs.ki_err,          # stat (t half-width), ×10⁻⁶
-        ki_sys            = ki_sys,                 # tail-choice systematic, ×10⁻⁶
+        ki_se             = fit_cs.se,              # stat, 1σ standard error, ×10⁻⁶
+        ki_sys            = ki_sys,                 # tail-choice systematic (1σ spread), ×10⁻⁶
         ki_ci_lo          = fit_cs.ci_profile[1],
         ki_ci_hi          = fit_cs.ci_profile[2],
         scale_cqd         = fit_cs.scale,
         scale_cqd_err     = fit_cs.scale_err,
+        scale_cqd_se      = fit_cs.scale_se,
         scale_cqd_sys     = s_cqd_σ,
         scale_qm          = fit_qs.scale,
         scale_qm_err      = fit_qs.scale_err,
+        scale_qm_se       = fit_qs.scale_se,
         scale_qm_sys      = s_qm_σ,
         zinit_cqd         = fit_cs.z_init,          # mm
         zinit_cqd_err     = fit_cs.z_init_err,      # stat (t half-width), mm
+        zinit_cqd_se      = fit_cs.z_init_se,       # stat, 1σ standard error, mm
         zinit_cqd_sys     = zi_cqd_σ,               # tail-choice systematic, mm
         zinit_qm          = fit_qs.z_init,
         zinit_qm_err      = fit_qs.z_init_err,
+        zinit_qm_se       = fit_qs.z_init_se,
         zinit_qm_sys      = zi_qm_σ,
         corr_ki_zinit     = fit_cs.corr_ki_zinit,
         corr_ki_scale     = fit_cs.corr_ki_scale,
@@ -2833,22 +2852,27 @@ isempty(dir_failed) || @warn "Directories not analysed" dir_failed
 @assert !isempty(dir_results) "No directory could be analysed"
 
 df_all = DataFrame([r for r in dir_results])    # concrete NamedTuple eltype
-df_all.ki_err_tot = sqrt.(df_all.ki_err .^ 2 .+ df_all.ki_sys .^ 2)    # stat ⊕ sys (×10⁻⁶)
+# Total 1σ error = stat ⊕ sys, both at 1σ: the stat part is the standard error `se`,
+# NOT the 95 % t half-width `ki_err` (≈ 2σ), so the two are added on the same footing.
+df_all.ki_err_tot = sqrt.(df_all.ki_se .^ 2 .+ df_all.ki_sys .^ 2)     # 1σ stat ⊕ sys (×10⁻⁶)
 CSV.write(joinpath(RUN_OUTDIR, "ki_all_directories.csv"), df_all)
 
 """
     weighted_mean(v, σ) -> (mean, err, chi2, dof)
 
-Inverse-variance weighted mean of `v` with per-point errors `σ`, its error
-`1/√Σw`, and the consistency `χ² = Σ w (v − mean)²` with `dof = n − 1`.
+Inverse-variance weighted mean of `v` with per-point 1σ errors `σ`, its error
+`1/√Σw`, and the consistency `χ² = Σ w (v − mean)²` with `dof = n − 1`
+(`dof = 0` and `χ² = NaN` for a single value: no consistency test possible).
 """
 function weighted_mean(v, σ)
     w  = 1 ./ σ .^ 2
     μ  = sum(w .* v) / sum(w)
-    return (mean = μ, err = 1 / sqrt(sum(w)), chi2 = sum(w .* (v .- μ) .^ 2), dof = max(length(v) - 1, 1))
+    n  = length(v)
+    return (mean = μ, err = 1 / sqrt(sum(w)),
+            chi2 = n > 1 ? sum(w .* (v .- μ) .^ 2) : NaN, dof = n - 1)
 end
 
-# inverse-variance weighted mean of kᵢ over the directories (stat ⊕ sys), and
+# inverse-variance weighted mean of kᵢ over the directories (1σ stat ⊕ sys), and
 # its consistency χ²/dof (≫ 1 → directory-to-directory scatter beyond the errors)
 wm_ki = weighted_mean(df_all.ki, df_all.ki_err_tot)
 ki_wmean, ki_wmerr, ki_chi2, ki_dof = wm_ki.mean, wm_ki.err, wm_ki.chi2, wm_ki.dof
@@ -2873,28 +2897,30 @@ print_table(tbl_all;
 
 @info cstr("kᵢ over $(nrow(df_all)) directories", :green, :bold) *
       "\n  " * cstr(rpad("weighted", 12), :green) * cstr(@sprintf("%.4f ± %.4f × 10⁻⁶", ki_wmean, ki_wmerr), :magenta, :bold) *
-      cstr(@sprintf("   (χ²/dof = %.2f / %d)", ki_chi2, ki_dof), :green) *
+      cstr(@sprintf("   (χ²/dof = %.2f / %d, 1σ errors)", ki_chi2, ki_dof), :green) *
       "\n  " * cstr(rpad("mean ± std", 12), :green) * cstr(@sprintf("%.4f ± %.4f × 10⁻⁶", ki_mean, ki_std), :magenta, :bold)
 
 # -----------------------------------------------------------------------------
 # FINAL TABLE — kᵢ, s_CQD and s_QM per directory as  value ± stat ± sys
 #   stat : Student-t half-width from the `_with_error` fitters (95 %)
-#   sys  : tail-choice systematic (plateau spread of the convergence scan)
+#   sys  : tail-choice systematic (plateau spread of the convergence scan, 1σ)
 # Last row: inverse-variance weighted mean over the directories (weights
-# 1/(stat² + sys²)), quoted with its error and the consistency χ²/dof.
+# 1/(se² + sys²), se = 1σ standard error of the fit), quoted with its 1σ error
+# and the consistency χ²/dof.
 # Printed to the console and written to final_table.txt.
 # -----------------------------------------------------------------------------
 pm3(v, s, y; d = 4) = @sprintf("%.*f ± %.*f ± %.*f", d, v, d, s, d, y)     # value ± stat ± sys
 pm2(v, e; d = 4)    = @sprintf("%.*f ± %.*f", d, v, d, e)                   # value ± total
 
 # (wm_ki — the kᵢ weighted mean — was computed above, with the same stat ⊕ sys errors)
-wm_scq = weighted_mean(df_all.scale_cqd, sqrt.(df_all.scale_cqd_err .^ 2 .+ df_all.scale_cqd_sys .^ 2))
-wm_sqm = weighted_mean(df_all.scale_qm,  sqrt.(df_all.scale_qm_err .^ 2  .+ df_all.scale_qm_sys .^ 2))
+# weights from 1σ errors: standard error (se) ⊕ tail systematic — not the 95 % half-widths
+wm_scq = weighted_mean(df_all.scale_cqd, sqrt.(df_all.scale_cqd_se .^ 2 .+ df_all.scale_cqd_sys .^ 2))
+wm_sqm = weighted_mean(df_all.scale_qm,  sqrt.(df_all.scale_qm_se .^ 2  .+ df_all.scale_qm_sys .^ 2))
 # z_init in μm; with FIT_ZINIT = false all errors are 0 → no weighted mean
 zi_ok   = FIT_ZINIT
-wm_zcq  = zi_ok ? weighted_mean(1e3 .* df_all.zinit_cqd, 1e3 .* sqrt.(df_all.zinit_cqd_err .^ 2 .+ df_all.zinit_cqd_sys .^ 2)) : nothing
-wm_zqm  = zi_ok ? weighted_mean(1e3 .* df_all.zinit_qm,  1e3 .* sqrt.(df_all.zinit_qm_err .^ 2  .+ df_all.zinit_qm_sys .^ 2))  : nothing
-chi2s(w) = w === nothing ? "—" : @sprintf("χ²/dof = %.1f/%d", w.chi2, w.dof)
+wm_zcq  = zi_ok ? weighted_mean(1e3 .* df_all.zinit_cqd, 1e3 .* sqrt.(df_all.zinit_cqd_se .^ 2 .+ df_all.zinit_cqd_sys .^ 2)) : nothing
+wm_zqm  = zi_ok ? weighted_mean(1e3 .* df_all.zinit_qm,  1e3 .* sqrt.(df_all.zinit_qm_se .^ 2  .+ df_all.zinit_qm_sys .^ 2))  : nothing
+chi2s(w) = (w === nothing || w.dof < 1) ? "—" : @sprintf("χ²/dof = %.1f/%d", w.chi2, w.dof)
 pm2w(w; d = 4) = w === nothing ? "—" : pm2(w.mean, w.err; d = d)
 
 final_tbl = vcat(
@@ -2927,10 +2953,13 @@ Uncertainties:  value ± stat ± sys
          standard error coming from the covariance σ²(JᵀWJ)⁻¹ of the fit (finite-difference Jacobian).
   sys  : tail-choice systematic = standard deviation of the parameter over the plateau of the
          tail-convergence scan (all tails with I_min ≥ $(I_PLATEAU) A), i.e. how much the result
-         moves when the number of high-current points used in the fit is changed.
-  Weighted mean : Σwᵢvᵢ/Σwᵢ with wᵢ = 1/(statᵢ² + sysᵢ²); its error is 1/√Σwᵢ (single total ±).
+         moves when the number of high-current points used in the fit is changed. Heuristic:
+         the plateau tails are nested (each contains the shorter ones), so their values are
+         strongly correlated and this spread is only a rough (likely low) estimate.
+  Weighted mean : Σwᵢvᵢ/Σwᵢ with wᵢ = 1/(seᵢ² + sysᵢ²), all at 1σ (se = standard error of the fit,
+                  i.e. stat / t-quantile); its error is 1/√Σwᵢ (single total ±, 1σ).
   Consistency   : χ² = Σwᵢ(vᵢ − mean)², dof = n − 1; χ²/dof ≫ 1 means the directories scatter
-                  more than their quoted errors.
+                  more than their quoted 1σ errors.
   z_init brackets per directory (ZINIT_BOUNDS_DIR, default ZINIT_BOUNDS):
 $(zb_lines)
   z_init equal to an end of its directory's bracket means the fit stopped at that edge
@@ -2964,10 +2993,11 @@ hspan!(p_kall, ki_wmean - ki_wmerr, ki_wmean + ki_wmerr; color = (:blue, 0.2))
 hlines!(p_kall, ki_wmean; color = :blue, linestyle = :dash, linewidth = 1,
     label = L"weighted mean $%$(fmt(ki_wmean, 4)) \pm %$(fmt(ki_wmerr, 2))$")
 errorbars!(p_kall, xs, df_all.ki, df_all.ki_err_tot; color = :blue, whiskerwidth = 8)
-errorbars!(p_kall, xs, df_all.ki, df_all.ki_err; color = :blue, linewidth = 2, whiskerwidth = 4)
+# both error bars at 1σ (outer: se ⊕ sys, inner: se), consistent with the weighted mean
+errorbars!(p_kall, xs, df_all.ki, df_all.ki_se; color = :blue, linewidth = 2, whiskerwidth = 4)
 scatter!(p_kall, xs, df_all.ki; marker = :circle, markersize = 13, color = :white, strokecolor = :blue,
-    strokewidth = 1, label = L"$k_{i}$ (stat $\oplus$ sys)")
-scatter!(p_kall, xs, df_all.ki; marker = :circle, markersize = 9, color = :blue, label = L"$k_{i}$ (stat)")
+    strokewidth = 1, label = L"$k_{i}$ (stat $\oplus$ sys, $1\sigma$)")
+scatter!(p_kall, xs, df_all.ki; marker = :circle, markersize = 9, color = :blue, label = L"$k_{i}$ (stat, $1\sigma$)")
 hlines!(p_kall, ki_mn; color = :blue, linestyle = :dot,     linewidth = 1.5, label = L"mean $%$(fmt(ki_mn, 4))$")
 hlines!(p_kall, ki_md; color = :blue, linestyle = :dashdot, linewidth = 1.5, label = L"median $%$(fmt(ki_md, 4))$")
 Legend(fig[1, 2], p_kall; leg_all...)
@@ -3055,7 +3085,7 @@ function summary_all_directories_fig(I_lo)
                backgroundcolor = :transparent, framevisible = false)
     return fig
 end
-save_fig(summary_all_directories_fig(I_THRESHOLD),
+save_fig(summary_all_directories_fig(0.95 * I_THRESHOLD),     # curves reach the left edge, as in fig004
          joinpath(RUN_OUTDIR, "fig_summary_all_directories.$(FIG_EXT)"))
 
 # -----------------------------------------------------------------------------
@@ -3073,8 +3103,9 @@ save_fig(summary_all_directories_fig(I_THRESHOLD),
 #                               stat = median | wmean (+ _Err = 1/√Σw, _chi2, _dof) | mean (+ _Err = std/√n, _std)
 # Error suffixes:
 #   _ErrStat = statistical error of the final fit (Student-t half-width, 95 %)
-#   _ErrSys  = tail-choice systematic (spread over the plateau of the tail scan)
-#   _ErrTot  = _ErrStat ⊕ _ErrSys;   _Err = uncertainty of a measured or combined value
+#   _SE      = 1σ standard error of the final fit (= _ErrStat / t-quantile)
+#   _ErrSys  = tail-choice systematic (spread over the plateau of the tail scan, 1σ)
+#   _ErrTot  = _SE ⊕ _ErrSys (1σ);   _Err = 1σ uncertainty of a measured or combined value
 # Model values are kept as computed: with z_init < 0 they can be ≤ 0 at the lowest currents.
 # Units: current A, field T, gradient T/m, positions and z_init/z0 mm, kᵢ in units of 10⁻⁶.
 # -----------------------------------------------------------------------------
@@ -3091,8 +3122,10 @@ jldopen(export_path, "w") do f
     f["meta/directories"] = String.(df_all.dir)
     f["meta/failed"]      = first.(dir_failed)            # directories that could not be analysed
     f["meta/units"] = "current A, field T, gradient T/m, positions/zinit/z0 mm, ki ×1e-6; " *
-                      "_ErrStat = stat (95 % t half-width), _ErrSys = tail-choice systematic, " *
-                      "_ErrTot = stat ⊕ sys, _Err = uncertainty of a measured or combined value"
+                      "_ErrStat = stat (95 % t half-width), _SE = stat (1σ standard error), " *
+                      "_ErrSys = tail-choice systematic (1σ), _ErrTot = _SE ⊕ _ErrSys (1σ), " *
+                      "_Err = 1σ uncertainty of a measured or combined value"
+    f["meta/dz_includes_z0_err"] = !FIT_ZINIT    # origin error δz0 folded into δz only without z_init
     f["meta/model"] = "QM: (zinit + zqm(I))/scale;  CQD: (zinit + z_CQD(I, ki))/scale"
 
     f["settings/nz_exp"]        = NZ_EXP
@@ -3110,20 +3143,25 @@ jldopen(export_path, "w") do f
         # fit results
         f[g * "ki"]                 = r.ki
         f[g * "ki_ErrStat"]         = r.ki_err
+        f[g * "ki_SE"]              = r.ki_se
         f[g * "ki_ErrSys"]          = r.ki_sys
         f[g * "ki_ErrTot"]          = r.ki_err_tot
         f[g * "ki_ci_profile"]      = [r.ki_ci_lo, r.ki_ci_hi]     # profile-likelihood interval (95 %)
         f[g * "cqd_scale"]          = r.scale_cqd
         f[g * "cqd_scale_ErrStat"]  = r.scale_cqd_err
+        f[g * "cqd_scale_SE"]       = r.scale_cqd_se
         f[g * "cqd_scale_ErrSys"]   = r.scale_cqd_sys
         f[g * "cqd_zinit"]          = r.zinit_cqd
         f[g * "cqd_zinit_ErrStat"]  = r.zinit_cqd_err
+        f[g * "cqd_zinit_SE"]       = r.zinit_cqd_se
         f[g * "cqd_zinit_ErrSys"]   = r.zinit_cqd_sys
         f[g * "qm_scale"]           = r.scale_qm
         f[g * "qm_scale_ErrStat"]   = r.scale_qm_err
+        f[g * "qm_scale_SE"]        = r.scale_qm_se
         f[g * "qm_scale_ErrSys"]    = r.scale_qm_sys
         f[g * "qm_zinit"]           = r.zinit_qm
         f[g * "qm_zinit_ErrStat"]   = r.zinit_qm_err
+        f[g * "qm_zinit_SE"]        = r.zinit_qm_se
         f[g * "qm_zinit_ErrSys"]    = r.zinit_qm_sys
         f[g * "corr_ki_zinit"]      = r.corr_ki_zinit
         f[g * "corr_ki_scale"]      = r.corr_ki_scale
@@ -3158,7 +3196,7 @@ jldopen(export_path, "w") do f
 
     # global: three summaries of the per-directory parameters, each with its calibrated curves
     #   global/median/  median over the directories (as fig_summary_all_directories)
-    #   global/wmean/   weighted mean, w = 1/(stat² + sys²); _Err = 1/√Σw, plus chi2 and dof
+    #   global/wmean/   weighted mean, w = 1/(se² + sys²) (1σ); _Err = 1/√Σw, plus chi2 and dof
     #   global/mean/    arithmetic mean; _Err = std/√n (standard error of the mean), _std = std
     n_dir = nrow(df_all)
     sem(v) = n_dir > 1 ? std(v) / sqrt(n_dir) : 0.0
@@ -3206,7 +3244,7 @@ jldopen(export_path, "w") do f
     end
     f["global/n_directories"] = n_dir
 end
-    archive_keys = list_jld2_entries(export_path)     # names-only reference of the archive layout
+archive_keys = list_jld2_entries(export_path)     # names-only reference of the archive layout
 @info cstr("Export file written: ", :green) * cstr(export_path, :magenta)
 
 @info cstr("Combined results written to ", :green) * cstr(RUN_OUTDIR, :magenta) *
