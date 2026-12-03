@@ -2374,6 +2374,9 @@ function analyze_directory(DATA_DIR::AbstractString)
 
     pull_qm  = pull(m_qm_d,  z_d, σ_d);
     pull_cqd = pull(m_cqd_d, z_d, σ_d);
+    # kept for SG_fit_export.jld2 (same points and order as DIR_DATA: data = [I_s, δI_s, z_s, δz_total])
+    DIR_DATA[String(DATA_DIR)] = merge(DIR_DATA[String(DATA_DIR)],
+        (relerr_qm = re_qm ./ 100, relerr_cqd = re_cqd ./ 100, pull_qm = copy(pull_qm), pull_cqd = copy(pull_cqd)))
     # reduced χ² with the fitted parameters subtracted: χ²/(N − k),
     # k = N_PAR_CQD (kᵢ, s, z_init) or N_PAR_QM (s, z_init) — same as section 7
     chi2red(p, k) = sum(abs2, p) / max(length(p) - k, 1)
@@ -3096,8 +3099,10 @@ save_fig(summary_all_directories_fig(0.95 * I_THRESHOLD),     # curves reach the
 #   directories/<dir>/          fit results: ki, cqd_/qm_ scale & zinit, each with _ErrStat and _ErrSys,
 #                               ki_ErrTot, profile interval of ki, correlations, χ²_red, ΔAIC/ΔBIC,
 #                               z0 (+ _Err), tail and point counts;
-#                               measured points: current, field, gradient, zf1 position (+ _Err)
-#   directories/<dir>/qm/       (z_init,QM + zqm(I))/s_QM on a dense current grid, with B and G
+#                               measured points: current, field, gradient, zf1 position (+ _Err);
+#                               at those points relerr_qm/_cqd = (model − exp)/exp (dimensionless)
+#                               and pull_qm/_cqd = (model − exp)/δz
+#   directories/<dir>/qm/      (z_init,QM + zqm(I))/s_QM on a dense current grid, with B and G
 #   directories/<dir>/cqd/      (z_init,CQD + ki_itp(I, kᵢ))/s_CQD on the same grid, with B and G
 #   global/<stat>/qm/, global/<stat>/cqd/   parameters (ki, scale, zinit) and the same curves for
 #                               stat = median | wmean (+ _Err = 1/√Σw, _chi2, _dof) | mean (+ _Err = std/√n, _std)
@@ -3124,7 +3129,8 @@ jldopen(export_path, "w") do f
     f["meta/units"] = "current A, field T, gradient T/m, positions/zinit/z0 mm, ki ×1e-6; " *
                       "_ErrStat = stat (95 % t half-width), _SE = stat (1σ standard error), " *
                       "_ErrSys = tail-choice systematic (1σ), _ErrTot = _SE ⊕ _ErrSys (1σ), " *
-                      "_Err = 1σ uncertainty of a measured or combined value"
+                      "_Err = 1σ uncertainty of a measured or combined value; " *
+                      "relerr = (model − exp)/exp (dimensionless), pull = (model − exp)/δz"
     f["meta/dz_includes_z0_err"] = !FIT_ZINIT    # origin error δz0 folded into δz only without z_init
     f["meta/model"] = "QM: (zinit + zqm(I))/scale;  CQD: (zinit + z_CQD(I, ki))/scale"
 
@@ -3184,6 +3190,11 @@ jldopen(export_path, "w") do f
         f[g * "gradient_Err"]       = prop_err(TheoreticalSimulation.GvsI, dd.I, dd.δI)
         f[g * "zf1_position"]       = dd.z
         f[g * "zf1_position_Err"]   = dd.δz
+        # residuals of the calibrated models at the measured points (sign: model − exp)
+        f[g * "relerr_qm"]          = dd.relerr_qm      # (model − exp)/exp, dimensionless
+        f[g * "relerr_cqd"]         = dd.relerr_cqd
+        f[g * "pull_qm"]            = dd.pull_qm        # (model − exp)/δz
+        f[g * "pull_cqd"]           = dd.pull_cqd
         # calibrated model curves on the dense grid
         for (m, z) in (("qm",  model_qm(I_dense, r.zinit_qm, r.scale_qm)),
                        ("cqd", model_cqd(I_dense, r.ki, r.zinit_cqd, r.scale_cqd)))
