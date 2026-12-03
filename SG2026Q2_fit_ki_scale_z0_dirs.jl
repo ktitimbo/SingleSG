@@ -1,11 +1,11 @@
 # =============================================================================
 #  Stern–Gerlach experiment — fitting the CQD induction coefficient kᵢ
 #  from the per-directory summary JLD2s (loop over DATA_DIRECTORIES)
-#  — WITH A VERTICAL OFFSET z_init IN THE MODEL  (v01, from SG2026Q2_fitting_ki_summary_jld2.jl v02)
+#  — WITH A VERTICAL OFFSET z_init IN THE MODEL  (v01, from SG2026Q2_fit_ki_scale_dirs.jl v02)
 # -----------------------------------------------------------------------------
 #  Kelvin Titimbo — California Institute of Technology — November 2026
 #
-#  WHAT IS NEW WITH RESPECT TO SG2026Q2_fitting_ki_summary_jld2.jl
+#  WHAT IS NEW WITH RESPECT TO SG2026Q2_fit_ki_scale_dirs.jl
 #  ------------------------------------------------------------------
 #  Both calibrated models get one extra free parameter, a vertical shift:
 #
@@ -426,7 +426,7 @@ fmt(v, d) = round(v, sigdigits = d)
 #   • z_init has to be fixed by the LOW-current points (it is invisible on the
 #     tail), so the QM fit now also uses the fit subset, not only the tail.
 #   • `zinit_bounds = nothing` → z_init ≡ 0: the fitters then reproduce the
-#     no-offset script (SG2026Q2_fitting_ki_summary_jld2.jl) exactly.
+#     no-offset script (SG2026Q2_fit_ki_scale_dirs.jl) exactly.
 # =============================================================================
 
 """

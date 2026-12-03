@@ -1,6 +1,6 @@
 # Plot the F=1 peak position vs SG current, vs magnetic-field gradient and vs magnetic
 # field, data + calibrated models, for every directory stored in an SG_fit_export.jld2
-# file written by SG2026Q2_fitting_ki_zinit_summary_jld2.jl, plus summary figures of all
+# file written by SG2026Q2_fit_ki_scale_z0_dirs.jl, plus summary figures of all
 # directories together.
 #
 # Units in the file: current A, field T, gradient T/m, positions mm, ki ×1e-6.
