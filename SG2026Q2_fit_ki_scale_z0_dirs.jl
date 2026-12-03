@@ -263,7 +263,7 @@ const ZINIT_BOUNDS_DIR = Dict{String, Union{Float64, Tuple{Float64, Float64}}}(
 # ---- (f) Figures ----------------------------------------------------------------
 const FIG_EXT        = "png"   # extension of the saved figures: "png" | "pdf" | "svg"
 const PX_PER_UNIT    = 3       # PNG resolution: pixels per figure unit (size=(900,800) → 2700×2400 px)
-const SHOW_FIGS      = true    # display every figure (false: only save them — faster for many directories)
+const SHOW_FIGS      = false    # display every figure (false: only save them — faster for many directories)
 const SHOW_DIR_LABEL = true    # true → directory code name in the lower-right corner of fig004 and fig005
 # fig_ki_slices: currents (A) of the three panels — top (linear, μm) | middle (log) | bottom (log)
 const I_compared  = [[0.0], [0.001, 0.005, 0.010, 0.015], [0.850, 0.900, 0.950, 1.000]];
@@ -1779,7 +1779,7 @@ section("2", "THE (I, kᵢ) INTERPOLANT — fig_ki_slices, fig_fit_surface (comm
 # currents (A) of the three panels: I_compared in SETTINGS (f) — top (linear, μm) | middle (log) | bottom (log).
 # One colour per current from the :rainbow palette; the reddest goes to the top panel.
 fig = plot_cqd_vs_qm(z_up_ki, zmax_QM, Icoils, cqd_meta[:ki], I_compared);
-save_fig(fig, joinpath(RUN_OUTDIR, "fig_ki_slices.$(FIG_EXT)"); show = true)
+save_fig(fig, joinpath(RUN_OUTDIR, "fig_ki_slices.$(FIG_EXT)"))
 
 
 
