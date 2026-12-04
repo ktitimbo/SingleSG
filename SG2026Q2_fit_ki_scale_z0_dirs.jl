@@ -2568,7 +2568,17 @@ function analyze_directory(DATA_DIR::AbstractString)
     # -----------------------------------------------------------------------------
     stats_CQD = goodness_of_fit(I_sc, z_sc, m_cqd_sc; σ = δz_sc, k = N_PAR_CQD)
     stats_QM  = goodness_of_fit(I_sc, z_sc, m_qm_sc;  σ = δz_sc, k = N_PAR_QM)
-    @info "Goodness of fit on $(length(z_sc)) points" ΔAIC_CQD_minus_QM = stats_CQD.AIC - stats_QM.AIC ΔBIC_CQD_minus_QM = stats_CQD.BIC - stats_QM.BIC
+    # ΔQAIC (quasi-AIC, overdispersion-corrected ΔAIC), CQD − QM:
+    #   ΔQAIC = (χ²_CQD − χ²_QM)/ĉ + 2(k_CQD − k_QM),   ĉ = max(χ²_red,CQD, 1)
+    # AIC assumes the better model fits within the error bars (χ²_red ≈ 1). With χ²_red ≫ 1
+    # (δz too small or a missing model ingredient) the raw ΔAIC overstates the evidence;
+    # dividing χ² by ĉ inflates the error bars until CQD — the more general model, with
+    # the lower χ² — fits (χ²_red = 1), and compares the models on that scale.
+    # ĉ is floored at 1, so the error bars are never shrunk (ΔQAIC = ΔAIC when χ²_red,CQD ≤ 1).
+    # Same reading as ΔAIC: < 0 favours CQD, |Δ| > 2 notable, > 10 decisive.
+    qaic_ĉ = max(stats_CQD.chi2_red, 1.0)
+    dQAIC  = (stats_CQD.chi2_log - stats_QM.chi2_log) / qaic_ĉ + 2 * (N_PAR_CQD - N_PAR_QM)
+    @info "Goodness of fit on $(length(z_sc)) points" ΔAIC_CQD_minus_QM = stats_CQD.AIC - stats_QM.AIC ΔBIC_CQD_minus_QM = stats_CQD.BIC - stats_QM.BIC ΔQAIC_CQD_minus_QM = dQAIC qaic_ĉ
 
     metrics   = ["logMSE", "logRMSE", "R2_log", "chi2_log", "chi2_red", "p_chi2", "AIC", "BIC", "NMAD"]
     gof_table = hcat([getfield(stats_CQD, Symbol(m)) for m in metrics],
@@ -2607,7 +2617,8 @@ function analyze_directory(DATA_DIR::AbstractString)
       AIC             : χ² + 2k;     compares models, penalising parameters. ΔAIC > 2 notable, > 10 decisive. lower is better
       BIC             : χ² + k ln N; like AIC with a stronger parameter penalty.                         lower is better
       NMAD            : 1.4826 × median|r|; robust (outlier-insensitive) scatter of the log10 residuals. lower is better
-    The χ²-based rows (chi2_log … BIC) use the error bars; the others do not. ΔAIC/ΔBIC (CQD − QM) are printed above.
+    The χ²-based rows (chi2_log … BIC) use the error bars; the others do not. ΔAIC/ΔBIC (CQD − QM) are printed above,
+    with ΔQAIC = Δχ²/ĉ + 2Δk, ĉ = max(χ²_red,CQD, 1): ΔAIC corrected for χ²_red ≫ 1 (more cautious; same thresholds).
     """)
     CSV.write(joinpath(OUTDIR, "goodness_of_fit.csv"),
               DataFrame(metric = metrics, CQD = gof_table[:, 1], QM = gof_table[:, 2]))
@@ -2811,7 +2822,8 @@ function analyze_directory(DATA_DIR::AbstractString)
         chi2red_qm        = stats_QM.chi2_red,
         dAIC_cqd_minus_qm = stats_CQD.AIC - stats_QM.AIC,
         dBIC_cqd_minus_qm = stats_CQD.BIC - stats_QM.BIC,
-        n_tail            = N_TAIL,
+        dQAIC_cqd_minus_qm = dQAIC,                 # overdispersion-corrected ΔAIC (section A, goodness of fit)
+        n_tail           = N_TAIL,
         I_tail_min        = fit_cs.tail_range[1],
         z0_mm             = z0,
         z0_err_mm         = δz0,
@@ -3097,7 +3109,7 @@ save_fig(summary_all_directories_fig(0.95 * I_THRESHOLD),     # curves reach the
 #   meta/                       script, run stamp, analysed and failed directories, units, model
 #   settings/                   experimental and simulation configuration, plateau, threshold
 #   directories/<dir>/          fit results: ki, cqd_/qm_ scale & zinit, each with _ErrStat and _ErrSys,
-#                               ki_ErrTot, profile interval of ki, correlations, χ²_red, ΔAIC/ΔBIC,
+#                               ki_ErrTot, profile interval of ki, correlations, χ²_red, ΔAIC/ΔBIC/ΔQAIC,
 #                               z0 (+ _Err), tail and point counts;
 #                               measured points: current, field, gradient, zf1 position (+ _Err);
 #                               at those points relerr_qm/_cqd = (model − exp)/exp (dimensionless)
@@ -3111,6 +3123,13 @@ save_fig(summary_all_directories_fig(0.95 * I_THRESHOLD),     # curves reach the
 #   _SE      = 1σ standard error of the final fit (= _ErrStat / t-quantile)
 #   _ErrSys  = tail-choice systematic (spread over the plateau of the tail scan, 1σ)
 #   _ErrTot  = _SE ⊕ _ErrSys (1σ);   _Err = 1σ uncertainty of a measured or combined value
+# Model comparison (per directory, CQD − QM; χ² in log space, see goodness_of_fit; k: CQD 3, QM 2):
+#   chi2red_cqd/_qm     χ²/(N − k): does each model agree with the data within δz? ≈ 1 yes, ≫ 1 no
+#   dAIC_cqd_minus_qm   ΔAIC = Δχ² + 2Δk;   which model is better, penalising the extra parameter
+#   dBIC_cqd_minus_qm   ΔBIC = Δχ² + Δk ln N;   the same with a stronger parameter penalty
+#   dQAIC_cqd_minus_qm  ΔQAIC = Δχ²/ĉ + 2Δk, ĉ = max(χ²_red,CQD, 1): ΔAIC corrected for χ²_red ≫ 1
+#                       (AIC assumes χ²_red ≈ 1; otherwise the raw ΔAIC overstates the evidence)
+#   Δ < 0 favours CQD; |Δ| > 2 notable, > 10 decisive.  When χ²_red ≫ 1, ΔQAIC is the one to quote.
 # Model values are kept as computed: with z_init < 0 they can be ≤ 0 at the lowest currents.
 # Units: current A, field T, gradient T/m, positions and z_init/z0 mm, kᵢ in units of 10⁻⁶.
 # -----------------------------------------------------------------------------
@@ -3175,6 +3194,7 @@ jldopen(export_path, "w") do f
         f[g * "chi2red_qm"]         = r.chi2red_qm
         f[g * "dAIC_cqd_minus_qm"]  = r.dAIC_cqd_minus_qm
         f[g * "dBIC_cqd_minus_qm"]  = r.dBIC_cqd_minus_qm
+        f[g * "dQAIC_cqd_minus_qm"] = r.dQAIC_cqd_minus_qm   # Δχ²/ĉ + 2Δk, ĉ = max(χ²_red,CQD, 1)
         f[g * "z0"]                 = r.z0_mm
         f[g * "z0_Err"]             = r.z0_err_mm
         f[g * "n_points"]           = r.n_points
