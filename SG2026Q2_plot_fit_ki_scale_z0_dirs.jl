@@ -9,6 +9,9 @@
 #   <run folder>/plots/<dir>/<dir>_vsI_noCQD.<ext>    vs current: data and existing models only
 #   <run folder>/plots/<dir>/<dir>_vsG.<ext>          vs field gradient
 #   <run folder>/plots/<dir>/<dir>_vsB.<ext>          vs magnetic field
+#   <run folder>/plots/<dir>/<dir>_relerr.<ext>       relative error (model − exp)/exp (%) vs current, QM and CQD
+#   <run folder>/plots/<dir>/<dir>_pull.<ext>         pulls (model − exp)/δz vs current, QM and CQD, ±1/±2 bands
+#   <run folder>/plots/<dir>/<dir>_relerr_pull.<ext>  relative error (top) and pulls (bottom), shared current axis
 #   <run folder>/plots/summary_all.<ext>                 every point of every directory + CQD (median fit parameters)
 #   <run folder>/plots/summary_points_mean.<ext>         mean ± std of the points per current
 #   <run folder>/plots/summary_points_median.<ext>       median ± NMAD of the points per current
@@ -26,6 +29,7 @@ using Statistics          # mean, median, std for the points mean / median summa
 RUN_FOLDER  = nothing
 RUN_PREFIX  = "FIT2026_per_round_fit_"
 FIG_EXTS    = ["png", "pdf", "svg"]   # every figure is saved once in each of these formats
+SHOW_FIGS   = isinteractive()         # display the figures in the REPL; only save them when run as `julia script.jl`
 I_LINE_FRAC = 0.98                    # model curves start at I_LINE_FRAC · I_THRESHOLD
 Z_LIMS      = (0.02, 2.5)             # (mm) y range of every peak-position axis, the same for every directory and figure
 G_LIMS      = (4, 300)                # (T/m) x range of the plots vs field gradient
@@ -53,7 +57,7 @@ PLOT_DIR    = joinpath(RUN_DIR, "plots")          # every figure of this script 
 mkpath(PLOT_DIR)
 
 f = jldopen(EXPORT_PATH, "r")
-directories = f["meta/directories"]
+directories = f["meta/directories"][end-5:end]
 I_THRESHOLD = f["settings/I_threshold_A"]          # (A) lowest current used in the fits, as stored by the fitting script
 I_LINE_LO   = I_LINE_FRAC * I_THRESHOLD            # model curves start here
 I_LIMS      = (0.95 * I_THRESHOLD, 1.05)           # (A) x range of every plot vs current
@@ -113,7 +117,7 @@ for d in directories
     axislegend(ax; position = :lt, labelsize = 16,
         framevisible = false, backgroundcolor = :transparent,
         patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
-    display(fig)
+    SHOW_FIGS && display(fig)
 
     outdir = joinpath(PLOT_DIR, d)
     mkpath(outdir)
@@ -166,7 +170,7 @@ for d in directories
     axislegend(ax; position = :lt, labelsize = 16,
         framevisible = false, backgroundcolor = :transparent,
         patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
-    display(fig)
+    SHOW_FIGS && display(fig)
 
     outdir = joinpath(PLOT_DIR, d)
     mkpath(outdir)
@@ -223,7 +227,7 @@ for d in directories
     axislegend(ax; position = :lt, labelsize = 16,
         framevisible = false, backgroundcolor = :transparent,
         patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
-    display(fig)
+    SHOW_FIGS && display(fig)
 
     outdir = joinpath(PLOT_DIR, d)
     mkpath(outdir)
@@ -280,13 +284,180 @@ for d in directories
     axislegend(ax; position = :lt, labelsize = 16,
         framevisible = false, backgroundcolor = :transparent,
         patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
-    display(fig)
+    SHOW_FIGS && display(fig)
 
     outdir = joinpath(PLOT_DIR, d)
     mkpath(outdir)
     for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
         save(joinpath(outdir, "$(d)_vsB.$(ext)"), fig)
         println("saved ", joinpath(outdir, "$(d)_vsB.$(ext)"))
+    end
+end
+
+## ---- per directory: relative error vs SG current (<dir>_relerr) ------------------------
+# relative error (model − exp)/exp at the measured points, as stored by the fitting script
+# (relerr_qm / relerr_cqd, dimensionless; plotted in %)
+for d in directories
+    g = "directories/" * d * "/"
+
+    I      = f[g * "current"]
+    re_qm  = f[g * "relerr_qm"]
+    re_cqd = f[g * "relerr_cqd"]
+
+    fig = Figure(size = (1200, 600))
+    ax  = Axis(fig[1, 1];
+        xscale = log10,
+        xlabel = "SG current (mA)", 
+        # ylabel = L"(\mathrm{model}-\mathrm{exp})/\mathrm{exp}\ (\%)",
+        ylabel = L"Fractional deviation $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/z_{\mathrm{exp}}$",
+        xticks = I_TICKS,
+        xminorticks = MINOR_DECADE_TICKS,
+        yminorticks = IntervalsBetween(5),
+        xminorticksvisible = true, yminorticksvisible = true,
+        xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+        xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+
+    hlines!(ax, 0; color = :black, linewidth = 1, linestyle = :dash)    # model = experiment
+    # solid lines, empty markers (white fill, outlined in the line colour)
+    scatterlines!(ax, I, re_qm; color = QM_LINE.color, linewidth = 1.5,
+        marker = :rect, markersize = 10, markercolor = :white,
+        strokecolor = QM_LINE.color, strokewidth = 1.5, label = "Existing models")
+    scatterlines!(ax, I, re_cqd; color = CQD_LINE.color, linewidth = 1.5,
+        marker = :circle, markersize = 10, markercolor = :white,
+        strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
+
+    xlims!(ax, I_LIMS...)
+    SHOW_DIR_LABEL && text!(ax, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
+        font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
+    axislegend(ax; position = :rt, labelsize = 16,
+        framevisible = false, backgroundcolor = :transparent,
+        patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
+    SHOW_FIGS && display(fig)
+
+    outdir = joinpath(PLOT_DIR, d)
+    mkpath(outdir)
+    for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+        save(joinpath(outdir, "$(d)_relerr.$(ext)"), fig)
+        println("saved ", joinpath(outdir, "$(d)_relerr.$(ext)"))
+    end
+end
+
+## ---- per directory: pulls vs SG current (<dir>_pull) ---------------------------------
+# pull (model − exp)/δz at the measured points, as stored by the fitting script (pull_qm / pull_cqd);
+# grey bands at ±1 and ±2, as in fig003 of the fitting script; χ²_red of each fit in the legend
+for d in directories
+    g = "directories/" * d * "/"
+
+    I        = f[g * "current"]
+    pull_qm  = f[g * "pull_qm"]
+    pull_cqd = f[g * "pull_cqd"]
+    c2_qm    = round(f[g * "chi2red_qm"];  digits = 2)
+    c2_cqd   = round(f[g * "chi2red_cqd"]; digits = 2)
+
+    fig = Figure(size = (1200, 600))
+    ax  = Axis(fig[1, 1];
+        xscale = log10,
+        xlabel = "SG current (mA)", 
+        # ylabel = L"(\mathrm{model}-\mathrm{exp})/\delta z",
+        ylabel = L"Normalized residual $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/\sigma_{z,\mathrm{exp}}$",
+        xticks = I_TICKS,
+        xminorticks = MINOR_DECADE_TICKS,
+        yminorticks = IntervalsBetween(5),
+        xminorticksvisible = true, yminorticksvisible = true,
+        xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+        xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+
+    # hspan!(ax, -2, 2; color = (:gray, 0.08))                            # ±2
+    # hspan!(ax, -1, 1; color = (:gray, 0.15))                            # ±1
+    hlines!(ax, 0; color = :black, linewidth = 1, linestyle = :dash)    # model = experiment
+    # solid lines, empty markers (white fill, outlined in the line colour)
+    scatterlines!(ax, I, pull_qm; color = QM_LINE.color, linewidth = 1.5,
+        marker = :rect, markersize = 10, markercolor = :white,
+        strokecolor = QM_LINE.color, strokewidth = 1.5, label = L"Existing models ($\chi^2_{\mathrm{red}} = %$(c2_qm)$)")
+    scatterlines!(ax, I, pull_cqd; color = CQD_LINE.color, linewidth = 1.5,
+        marker = :circle, markersize = 10, markercolor = :white,
+        strokecolor = CQD_LINE.color, strokewidth = 1.5, label = L"Coquantum dynamics ($\chi^2_{\mathrm{red}} = %$(c2_cqd)$)")
+
+    xlims!(ax, I_LIMS...)
+    SHOW_DIR_LABEL && text!(ax, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
+        font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
+    axislegend(ax; position = :rt, labelsize = 16,
+        framevisible = false, backgroundcolor = :transparent,
+        patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
+    SHOW_FIGS && display(fig)
+
+    outdir = joinpath(PLOT_DIR, d)
+    mkpath(outdir)
+    for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+        save(joinpath(outdir, "$(d)_pull.$(ext)"), fig)
+        println("saved ", joinpath(outdir, "$(d)_pull.$(ext)"))
+    end
+end
+
+## ---- per directory: relative error and pulls stacked, shared current axis (<dir>_relerr_pull) ----
+# top: fractional deviation (relerr_qm / relerr_cqd), bottom: normalized residual (pull_qm / pull_cqd);
+# the same data and styles as <dir>_relerr and <dir>_pull, x tick labels only on the bottom panel
+for d in directories
+    g = "directories/" * d * "/"
+
+    I        = f[g * "current"]
+    re_qm    = f[g * "relerr_qm"]
+    re_cqd   = f[g * "relerr_cqd"]
+    pull_qm  = f[g * "pull_qm"]
+    pull_cqd = f[g * "pull_cqd"]
+    c2_qm    = round(f[g * "chi2red_qm"];  digits = 2)
+    c2_cqd   = round(f[g * "chi2red_cqd"]; digits = 2)
+
+    fig = Figure(size = (1200, 1000))
+    axis_kw = (xscale = log10,
+        xticks = I_TICKS,
+        xminorticks = MINOR_DECADE_TICKS,
+        yminorticks = IntervalsBetween(5),
+        xminorticksvisible = true, yminorticksvisible = true,
+        xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+        xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+    ax_re   = Axis(fig[1, 1]; axis_kw...,
+        xtickalign = 1, xminortickalign = 1,        # x ticks point inside: no room left for them between the panels
+        ylabel = L"Fractional deviation $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/z_{\mathrm{exp}}$")
+    ax_pull = Axis(fig[2, 1]; axis_kw...,
+        xlabel = "SG current (mA)",
+        ylabel = L"Normalized residual $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/\sigma_{z,\mathrm{exp}}$")
+
+    for (ax, yq, yc) in ((ax_re, re_qm, re_cqd), (ax_pull, pull_qm, pull_cqd))
+        hlines!(ax, 0; color = :black, linewidth = 1, linestyle = :dash)   # model = experiment
+        # solid lines, empty markers (white fill, outlined in the line colour)
+        scatterlines!(ax, I, yq; color = QM_LINE.color, linewidth = 1.5,
+            marker = :rect, markersize = 10, markercolor = :white,
+            strokecolor = QM_LINE.color, strokewidth = 1.5, label = "Existing models")
+        scatterlines!(ax, I, yc; color = CQD_LINE.color, linewidth = 1.5,
+            marker = :circle, markersize = 10, markercolor = :white,
+            strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
+    end
+
+    linkxaxes!(ax_re, ax_pull)                                          # shared current axis
+    hidexdecorations!(ax_re; grid = false, minorgrid = false, ticks = false, minorticks = false)
+    xlims!(ax_pull, I_LIMS...)
+    rowgap!(fig.layout, 5)                                              # panels touch: no space between them
+    yspace = maximum(tight_yticklabel_spacing!, (ax_re, ax_pull))      # same left margin → y labels aligned
+    ax_re.yticklabelspace = yspace; ax_pull.yticklabelspace = yspace
+
+    axislegend(ax_re; position = :rt, labelsize = 16,
+        framevisible = false, backgroundcolor = :transparent,
+        patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
+    # text!(ax_pull, 0.985, 0.95; text = L"$\chi^2_{\mathrm{red}}$:  Existing models $%$(c2_qm)$,  Coquantum dynamics $%$(c2_cqd)$",
+    #     space = :relative, align = (:right, :top), fontsize = 16)
+    SHOW_DIR_LABEL && text!(ax_pull, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
+        font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
+    SHOW_FIGS && display(fig)
+
+    outdir = joinpath(PLOT_DIR, d)
+    mkpath(outdir)
+    for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+        save(joinpath(outdir, "$(d)_relerr_pull.$(ext)"), fig)
+        println("saved ", joinpath(outdir, "$(d)_relerr_pull.$(ext)"))
     end
 end
 
@@ -332,7 +503,7 @@ ylims!(ax, Z_LIMS...)                  # fixed y range (mm): Z_LIMS in settings
 axislegend(ax; position = :lt, labelsize = 16,
     framevisible = false, backgroundcolor = :transparent,
     patchsize = (45, 12))
-display(fig)
+SHOW_FIGS && display(fig)
 
 for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
     save(joinpath(PLOT_DIR, "summary_all.$(ext)"), fig)
@@ -397,7 +568,7 @@ for (z_c, z_s, lbl, fname) in ((z_mean,   z_std,  "mean ± std over $(n_dirs) di
     axislegend(ax; position = :lt, labelsize = 16,
         framevisible = false, backgroundcolor = :transparent,
         patchsize = (45, 12))
-    display(fig)
+    SHOW_FIGS && display(fig)
 
     for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
         save(joinpath(PLOT_DIR, fname * ".$(ext)"), fig)
@@ -464,7 +635,7 @@ for (stat, fname) in (("median", "summary_stacked_fitmedian"),
     Label(fig[1:n_dirs, 0], L"Peak position $(\mathrm{mm})$"; rotation = π / 2, fontsize = 22)   # one y label for all panels
     rowgap!(fig.layout, 0)                              # panels touch: no space between them
     resize_to_layout!(fig)                              # figure size = panels + labels, no empty space
-    display(fig)
+    SHOW_FIGS && display(fig)
     for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
         save(joinpath(PLOT_DIR, fname * ".$(ext)"), fig)
         println("saved ", joinpath(PLOT_DIR, fname * ".$(ext)"))
