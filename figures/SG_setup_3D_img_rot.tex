@@ -419,10 +419,14 @@
 \dimguide{g4}{(\px,\ySb,-\pz)}        % S2 (centre of the plate)
 \dimguide{g5}{(\dxhi,\yDet,\dzlo)}    % detector
 
+\def\dimlab{8pt}   % distance of the labels l1, l2, ... from the arrow
 \foreach \a/\b/\lab in {g0/g1/{\ell_1}, g1/g2/{\ell_2}, g2/g3/{\ell_{\mathrm{SG}}},
                         g3/g4/{\ell_3}, g4/g5/{\ell_4}}{
     \draw[dim] (\a) -- (\b);
-    \node[below left=-1pt, font=\small] at ($(\a)!0.5!(\b)$) {$\lab$};
+    % label centred at a fixed perpendicular distance (\dimlab) below the
+    % arrow, so every label sits equally far from its arrow whatever its width
+    \node[anchor=center, inner sep=0pt, font=\small]
+        at ($($(\a)!0.5!(\b)$)!\dimlab!-90:(\b)$) {$\lab$};
 }
 
 % =====================================================================
