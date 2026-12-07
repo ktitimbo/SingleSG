@@ -417,17 +417,20 @@
 \dimguide{g3}{({-\zmin},\yMout,\xmin)}   % magnet exit
 \dimguide{g5}{(\dxhi,\yDet,\dzlo)}    % detector
 
+\def\dimlab{8pt}   % distance of the labels l1, l2, ... from the arrow
 \foreach \a/\b/\lab in {g0/g1/{\ell_1}, g1/g2/{\ell_2}, g2/g3/{\ell_{\mathrm{SG}}},
                         g3/g5/{\ell_3}}{
     \draw[dim] (\a) -- (\b);
-    \node[below left=-1pt, font=\small] at ($(\a)!0.5!(\b)$) {$\lab$};
+    % label centred at a fixed perpendicular distance (\dimlab) below the
+    % arrow, so every label sits equally far from its arrow whatever its width
+    \node[anchor=center, inner sep=0pt, font=\small]
+        at ($($(\a)!0.5!(\b)$)!\dimlab!-90:(\b)$) {$\lab$};
 }
 
 % =====================================================================
 % 8) LABELS
 % =====================================================================
-\node[font=\bfseries\small, anchor=south] at (-\ox,{0.5*(\yOven+\yOvenBack)},\oz+1) {Oven};
-\node[font=\small, anchor=south west]     at (-\px,\ySa,\pz) {$\mathcal{S}_1$};
+\node[font=\small, anchor=south west]     at (-\px,\ySa,\pz) {$\mathrm{S}_1$};
 
 % Tilted labels: the text is laid in a plane of the setup (transform shape).
 % The canvas stretches 1 cm into one 3D unit (1 mm), so the text is scaled
@@ -436,6 +439,12 @@
 \pgfmathsetmacro{\sX}{1/0.0993}
 \pgfmathsetmacro{\sY}{1/0.0462}
 \pgfmathsetmacro{\sZ}{1/0.160}
+% oven: upright in the vertical plane of the far top edge of the box
+% (x = -\ox), running along y, centred on the box length
+\begin{scope}[canvas is yz plane at x=-\ox]
+    \node[transform shape, xscale=\sY, yscale=\sZ, font=\bfseries\small, anchor=south]
+        at ({0.5*(\yOven+\yOvenBack)},\oz+1) {Oven};
+\end{scope}
 % magnet: runs along the magnet (y), centred on it (mid-length, x = 0)
 \begin{scope}[canvas is yz plane at x=0]
     \node[transform shape, xscale=\sY, yscale=\sZ, font=\bfseries\small, anchor=south]
