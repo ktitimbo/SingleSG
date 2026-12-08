@@ -32,6 +32,24 @@
 # Section 9  CQD fit: the double-stage model of the NY script with the SG0 dose taken
 #            from the measured field integral instead of the nominal top-hat estimate.
 #
+# CHAPTER 4 - SG0 field integral from the separation data at a given k_i
+#
+# Section 10  BL0 fitted to the parallel separations with k_i held fixed (C4_KI): point by
+#             point, and globally as BL0 = s BL0_mag(I) with one scale factor s; then the
+#             retained-label weight κ fitted to the antiparallel set.
+#
+# CHAPTER 5 - SG0 effective length from the separation data
+#
+# Section 11  SG0 as a top hat of length ℓ with the magnetometer center field Bc(I): ℓ fitted
+#             at fixed k_i (C5_KI), then k_i and ℓ jointly (χ² profiled over ℓ); κ fitted to
+#             the antiparallel set after each.
+#
+# CHAPTER 6 - Transport efficiency between SG0 and SG1
+#
+# Section 12  CQD fit with a transport efficiency η: only a fraction η of the atoms keeps the
+#             SG0 alignment up to SG1, the rest enter SG1 as if SG0 were off. (Dc1, η) fitted
+#             to the parallel set, then κ to the antiparallel set with η fixed.
+#
 # ---------- Data ----------
 #
 # File: SG0_raw_data_field_profile_2026-10-28_29.csv (DATAFILE, same folder as this script)
@@ -99,11 +117,14 @@
 #   figures/with_ushape/SG0_fig5_global_fit.{pdf,png}           Section 5
 #   figures/with_ushape/SG0_fig6_full_profile.{pdf,png}         Section 6
 #   figures/with_ushape/SG0_fig7_separation_vs_current.{pdf,png} Section 7
+#   figures/with_ushape/SG0_experimental_data_20260706.{pdf,svg,png} Section 7 (presentation)
 #   figures/with_ushape/SG0_fig8_calibrations.{pdf,png}          Section 8
 #   figures/with_ushape/SG0_fig9_separation_vs_field.{pdf,png}   Section 8
 #   figures/with_ushape/SG0_fig10_cqd_fit.{pdf,png}              Section 9
 #   figures/with_ushape/SG0_fig11_BL0_from_data.{pdf,png}        Section 10
 #   figures/with_ushape/SG0_fig12_length_from_data.{pdf,png}     Section 11
+#   figures/with_ushape/SG0_fig13_transport_efficiency.{pdf,png} Section 12
+#   figures/with_ushape/SG0_fitted_experimental_data_20260706.{pdf,svg,png} Section 12 (presentation)
 #
 # Packages: ] add CSV DataFrames CairoMakie LaTeXStrings LsqFit PrettyTables
 using CSV, DataFrames, CairoMakie
@@ -341,7 +362,7 @@ function plot_zero_current_fit(Z, G0, Gz)
     fig  = Figure(size = (900, 700))
     xmax = y_axis_max(Z)
     ax1  = Axis(fig[1, 1]; ylabel = L"B_r\ \mathrm{(G)}", xticks = -xmax:10:xmax,
-                title = "Remanent field at 0 A: global half-sigmoid fit  B_r = A / [1 + (|y|/y₅₀)ⁿ]")
+                title = L"Remanent field at 0 A: global half-sigmoid fit  $B_r = A / [1 + (|y|/y_{50})^{n}]$")
     ax2  = Axis(fig[2, 1]; ylabel = L"(\mathrm{data - fit})/\mathrm{data}\ (\%)",
                 xticks = -xmax:10:xmax, xlabel = XLABEL_MM)
     rowsize!(fig.layout, 2, Relative(0.3))
@@ -749,7 +770,7 @@ function plot_relative_fit(S, R, F)
     xmax = y_axis_max(S)
     ax   = Axis(fig[1, 1]; xticks = 0:10:xmax, yticks = 0:0.2:1, xlabel = XLABEL_MM,
                 ylabel = L"(B - B_r)/(B - B_r)(0)",
-                title = "Half-sigmoid fit:  h = A / [1 + (y/y₅₀)ⁿ]")
+                title = L"Half-sigmoid fit:  $h = A / [1 + (y/y_{50})^{n}]$")
     pole_band!(ax)
     hlines!(ax, 0.5; color = INK2, linewidth = 1, linestyle = :dash)
     xf = range(0, xmax; length = 300)
@@ -793,7 +814,7 @@ function plot_global_fit(S, R, G, Gset)
     xmax = y_axis_max(S)
     ax   = Axis(fig[1, 1]; xticks = 0:10:xmax, yticks = 0:0.2:1, xlabel = XLABEL_MM,
                 ylabel = L"(B - B_r)/(B - B_r)(0)",
-                title = "Global half-sigmoid fit (all currents):  h = A / [1 + (y/y₅₀)ⁿ]")
+                title = L"Global half-sigmoid fit (all currents):  $h = A / [1 + (y/y_{50})^{n}]$")
     pole_band!(ax)
     hlines!(ax, 0.5; color = INK2, linewidth = 1, linestyle = :dash)
     xf = range(0, xmax; length = 300)
@@ -997,6 +1018,36 @@ end
 fig7 = plot_sep_vs_current(curves)
 display(figtag!(fig7, "SG0_fig7_separation_vs_current"))
 savefig(fig7, "SG0_fig7_separation_vs_current")
+
+# Presentation version of the top panel of Fig. 7 (linear current axis), for PowerPoint:
+# no title and no "Fig." tag; size, fonts, limits, grid, markers and legend as plot_curves
+# of ../SG0_plotting_oct15_NYconference.jl without a fit (data + "Existing models" line).
+fig7b = Figure(size = (1000, 560), fontsize = 20)
+ax7b  = Axis(fig7b[1, 1];
+             xlabel = "SG0 current (A)", ylabel = SEP_YLABEL,
+             xticks = 0:3, yticks = -2:5,
+             limits = (-0.15, 3.8, -2.7, 5.4),
+             xminorticksvisible = true, yminorticksvisible = true,
+             xminorgridvisible = true, yminorgridvisible = true,
+             xminorticks = IntervalsBetween(5), yminorticks = IntervalsBetween(2),
+             xgridcolor = (:black, 0.12), ygridcolor = (:black, 0.12),
+             xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05))
+zero_line7b = hlines!(ax7b, 0; color = :black, linestyle = :dash, linewidth = 1.8)
+handles7b = Any[]
+for (i, c) in enumerate(curves)
+    errorbars!(ax7b, c.I, c.y, c.yerror; color = (SEP_COLORS[i], 0.7), whiskerwidth = 10, linewidth = 2)
+    push!(handles7b, scatter!(ax7b, c.I, c.y; color = :transparent, marker = SEP_MARKERS[i],
+                              strokecolor = SEP_COLORS[i], strokewidth = 2, markersize = 16))
+end
+push!(handles7b, zero_line7b)
+axislegend(ax7b, handles7b, [[c.label for c in curves]; "Existing models"];
+           position = :lt, framevisible = false, patchsize = (40, 20))
+display(fig7b)
+mkpath(FIGDIR)
+for ext in ("pdf", "svg", "png")
+    save(joinpath(FIGDIR, "SG0_experimental_data_20260706." * ext), fig7b;
+         (ext == "png" ? (px_per_unit = 3,) : ())...)
+end
 
 
 # #############################################################################
@@ -2822,6 +2873,334 @@ let Imax = maximum(par5.I)
         row("L_eff (profile, Ch. 3)", @sprintf("%.2f mm    (magnetometer profile, for comparison with ℓ)", L_eff); c = :white)
     end
     hdr(bar)
+end
+
+
+# =============================================================================
+# CHAPTER 6 - Transport efficiency between SG0 and SG1
+# =============================================================================
+
+
+# #############################################################################
+# Section 12 - CQD fit with a transport efficiency η
+# #############################################################################
+#
+# Chapter 3 assumes that every atom reaches SG1 with the alignment SG0 gave it. Here only a
+# fraction η does; the other 1 - η lose the SG0 preparation between the stages (depolarized, or
+# not following the field adiabatically) and enter SG1 as if SG0 were off, i.e. with the
+# zero-current response Z0. η acts on the alignment, not on the number of atoms: a loss of
+# atoms alone would not move the beam centroids.
+#
+#     Z_par^η  = η Z_par(Dc0) + (1 - η) Z0
+#     Z_anti^η = η [(1 - w) Z_geom + w Z_ret] + (1 - η) Z0,        w = κ Dc0
+#
+# so, with Dsep0 = 13 px,
+#
+#     ΔD_par  = Dsep0 η [Z_par / Z0 - 1]
+#     ΔD_anti = Dsep0 η [((1 - w) Z_geom + w Z_ret) / Z0 - 1].
+#
+# η = 1 is Chapter 3; η = 0 is ΔD = 0 ("Existing models"). ΔD(0) = 0 for every η, so the
+# baseline and DIR (`solve_DIR`) are unchanged. η is a property of the transport between the
+# magnets, the same in both configurations, so it is fitted to the parallel set and then held
+# fixed for the antiparallel set ("parallel first", as in Chapter 3).
+#
+# Fit:
+# 12.2  step 1, parallel set, (Dc1, η) with 0 ≤ η ≤ 1. At fixed Dc1 the model is linear in η,
+#       ΔD_par = η g_j with g_j = Dsep0 [Z_par/Z0 - 1], so η has a closed-form best value and
+#       the profile χ²(Dc1) is minimized as in step 1 of `fit_cqd`; k_i follows from Dc1. The
+#       Δχ² = 1 intervals of k_i and of η are both profiled over the other parameter.
+# 12.3  step 2, antiparallel set, κ with Dc1 and η fixed. While κ Dc0 < 1 the model is linear
+#       in κ, so κ and its error are closed-form. As a check, the antiparallel set is also
+#       fitted with η free (two linear parameters η and η κ).
+#
+# Caveat: at the small doses of the data (Dc0 ≲ 0.2) Z_par - Z0 is nearly proportional to Dc0
+# ∝ k_i, so the data mainly fix the product η k_i. The two are separated only by the curvature
+# of the response (it saturates at η × 25 px) and by Dc1 through DIR: expect a long χ² valley.
+# η is deliberately not a dose factor (Dc0 -> η Dc0): that would be the same as rescaling BL0
+# (the scale s of Chapter 4, or the divisor f) and add nothing new.
+
+# =============================================================================
+# 12.1  Model
+# =============================================================================
+
+const C6_MODEL   = 2           # index in FIELD_MODELS of the SG0 field shown in Fig. 13 (1 = magnetometer data)
+const C6_ETA_MAX = 1.0         # upper bound of η (1: no more than the full SG0 preparation is transported)
+
+"""
+    par_responses(Dc1, BL0v) -> (; DIR, Z0, Dc0, zp)
+
+Parallel-set part of `cqd_responses`: DIR from the baseline (or geometric, DIR_MODE), Z0, the SG0
+doses Dc0 = Dc1 BL0 / BL1 at the field integrals `BL0v` (T m), and Z_par at each. Z_geom and
+Z_ret are not computed, which makes step 1 about three times faster.
+"""
+function par_responses(Dc1, BL0v)
+    DIR = solve_DIR(Dc1); ρ = DIR * Dc1
+    Z0  = Z_par(0.0, Dc1, ρ)
+    Dc0 = Dc1 .* BL0v ./ CQD.BL1
+    return (; DIR, Z0, Dc0, zp = [Z_par(d, Dc1, ρ) for d in Dc0])
+end
+
+"""
+    eta_best(g, y, σ; hi = C6_ETA_MAX) -> η
+
+Weighted least-squares amplitude of the model η g to the data y ± σ, clamped to [0, hi]:
+η = Σ g y / σ² / Σ g² / σ². Since χ² is quadratic in η, the clamped value is the constrained
+minimum.
+"""
+function eta_best(g, y, σ; hi = C6_ETA_MAX)
+    w = 1 ./ σ .^ 2
+    return clamp(sum(w .* g .* y) / sum(w .* g .^ 2), 0.0, hi)
+end
+
+# =============================================================================
+# 12.2-12.3  Two-step fit with η
+# =============================================================================
+
+"""
+    fit_cqd_eta(curves, BL0; Igrid = 0:0.02:3.8, neta = 101) -> NamedTuple
+
+Two-step CQD fit with the transport efficiency η, for one SG0 field model `BL0` (I -> T m).
+
+Step 1 (parallel): χ²(Dc1) = min over η ∈ [0, C6_ETA_MAX] of χ²_par(Dc1, η), minimized by a log
+scan of Dc1 on [1e-3, 5] (41 points) and golden section; the k_i interval is the Δχ² = 1
+profile bound by bisection within 20× (NaN if not bracketed). The η profile χ²(η) = min over
+Dc1 is computed on `neta` values of η in [0, C6_ETA_MAX] (scan + golden in Dc1 for each) and
+its Δχ² = 1 interval read by linear interpolation; a bound at the end of the range is NaN.
+Also returned: the unconstrained minimum (η ≥ 0 only) for reference.
+
+Step 2 (antiparallel): ΔD = η A + η κ B, A = Dsep0 (Z_geom/Z0 - 1), B = Dsep0 Dc0 (Z_ret - Z_geom)/Z0,
+linear in κ at fixed η (no cap reached: checked). κ and σ_κ are closed-form. The check fit
+with η free solves the 2 × 2 normal equations for (u, v) = (η, η κ).
+"""
+function fit_cqd_eta(curves, BL0; Igrid = 0:0.02:3.8, neta = 101)
+    par  = curves[findfirst(c -> !occursin("antiparallel", c.label), curves)]
+    anti = curves[findfirst(c ->  occursin("antiparallel", c.label), curves)]
+
+    # ---- Step 1: parallel set, (Dc1, η) ----
+    BLp = BL0.(par.I)
+    gof(Dc1) = dD_par(par_responses(Dc1, BLp))                  # ΔD_par at η = 1 (px)
+    function χ²η(Dc1; hi = C6_ETA_MAX)                          # (χ², η) at the best η for this Dc1
+        local g, ηb                                              # local: do not overwrite the outer η
+        g  = gof(Dc1)
+        ηb = eta_best(g, par.y, par.yerror; hi)
+        return chi2(ηb .* g, par.y, par.yerror), ηb
+    end
+    logs = range(log(1e-3), log(5.0); length = 41)
+    function minDc1(f)                                           # scan + golden in log(Dc1)
+        local vals, ib, x, c
+        vals = [f(exp(x)) for x in logs]; ib = argmin(vals)
+        x, c = golden(x -> f(exp(x)), logs[max(1, ib - 1)], logs[min(end, ib + 1)]; n = 50)
+        return exp(x), c, ib in (1, length(logs))
+    end
+    Dc1, χ²p, at_edge = minDc1(D -> χ²η(D)[1])
+    η = χ²η(Dc1)[2]
+    function bound(up)                                           # profile Δχ² = 1 bound on Dc1
+        a, b = Dc1, up ? min(5.0, 20Dc1) : Dc1 / 20
+        χ²η(b)[1] - χ²p < 1 && return NaN
+        for _ in 1:40
+            m = sqrt(a * b); χ²η(m)[1] - χ²p < 1 ? (a = m) : (b = m)
+        end
+        return sqrt(a * b)
+    end
+    Dc1_lo, Dc1_hi = bound(false), bound(true)
+
+    # η profile: χ²(η) minimized over Dc1 at each η
+    ηs   = collect(range(0.0, C6_ETA_MAX; length = neta))
+    prof = [e == 0 ? chi2(zeros(length(par.y)), par.y, par.yerror) :
+                     minDc1(D -> chi2(e .* gof(D), par.y, par.yerror))[2] for e in ηs]
+    χ²ref = min(χ²p, minimum(prof))
+    function ηcross(range_idx)                                   # first crossing of χ²ref + 1
+        for k in range_idx
+            k2 = k + (step(range_idx) > 0 ? -1 : 1)
+            if prof[k] - χ²ref >= 1 && prof[k2] - χ²ref < 1
+                t = (χ²ref + 1 - prof[k2]) / (prof[k] - prof[k2])
+                return ηs[k2] + t * (ηs[k] - ηs[k2])
+            end
+        end
+        return NaN
+    end
+    iη = argmin(abs.(ηs .- η))
+    η_lo = iη > 1     ? ηcross(iη-1:-1:1)    : NaN
+    η_hi = iη < neta  ? ηcross(iη+1:1:neta)  : NaN
+
+    # Unconstrained minimum (η ≥ 0 only), for reference
+    Dc1_free, χ²_free, _ = minDc1(D -> χ²η(D; hi = Inf)[1])
+    η_free = χ²η(Dc1_free; hi = Inf)[2]
+
+    # ---- Step 2: antiparallel set, κ with Dc1 and η fixed ----
+    ra = cqd_responses(Dc1, BL0.(anti.I))
+    A  = CQD.Dsep0_px .* (ra.zg ./ ra.Z0 .- 1)
+    B  = CQD.Dsep0_px .* ra.Dc0 .* (ra.zr .- ra.zg) ./ ra.Z0
+    w  = 1 ./ anti.yerror .^ 2
+    κ      = sum(w .* η .* B .* (anti.y .- η .* A)) / sum(w .* (η .* B) .^ 2)
+    κ_err  = 1 / sqrt(sum(w .* (η .* B) .^ 2))
+    χ²a    = chi2(η .* (A .+ κ .* B), anti.y, anti.yerror)
+    χ²pure = chi2(η .* A, anti.y, anti.yerror)
+    κ * maximum(ra.Dc0) < 1 || @warn "Section 12: κ Dc0 > 1, the linear weight w = κ Dc0 is capped in w_ret"
+
+    # Check: antiparallel set with η free, ΔD = u A + v B, (u, v) = (η, η κ)
+    M   = [sum(w .* A .* A) sum(w .* A .* B); sum(w .* A .* B) sum(w .* B .* B)]
+    u, v = M \ [sum(w .* A .* anti.y), sum(w .* B .* anti.y)]
+    C   = inv(M)
+    ηa, κa = u, v / u
+    ηa_err = sqrt(C[1, 1])
+    κa_err = sqrt(C[2, 2] / u^2 + v^2 * C[1, 1] / u^4 - 2v * C[1, 2] / u^3)
+    χ²a_free = chi2(u .* A .+ v .* B, anti.y, anti.yerror)
+
+    # ---- Model curves on the plotting grid ----
+    I_fit = collect(Igrid)
+    rg    = cqd_responses(Dc1, BL0.(I_fit))
+    dD    = (par = η .* dD_par(rg), anti = η .* dD_anti(rg, w_ret(rg.Dc0, κ, :lin)))
+
+    return (; Dc1, Dc1_at_edge = at_edge, η, η_lo, η_hi,
+              ki = ki_from_dose(Dc1), ki_lo = ki_from_dose(Dc1_lo), ki_hi = ki_from_dose(Dc1_hi),
+              chi2_par = χ²p, n_par = length(par.I), DIR = ra.DIR, Dc0_max = maximum(ra.Dc0),
+              η_free, ki_free = ki_from_dose(Dc1_free), chi2_free = χ²_free,
+              ηs, prof,
+              κ, κ_err, chi2_anti = χ²a, chi2_anti_pure = χ²pure, n_anti = length(anti.I),
+              ηa, ηa_err, κa, κa_err, chi2_anti_free = χ²a_free,
+              I_fit, dD)
+end
+
+# One fit per SG0 field model of Chapter 3
+eta_results = [fit_cqd_eta(curves, m.BL0) for m in FIELD_MODELS]
+
+# =============================================================================
+# 12.4  Summary
+# =============================================================================
+#
+# One row per field model: k_i (Δχ² = 1), η (Δχ² = 1, profiled), χ²_par with η and Chapter 3's
+# χ²_par (η = 1), then κ ± σ and χ²_anti at the fitted η, and the antiparallel check with η free.
+
+println("\nSection 12 - CQD fit with a transport efficiency η  (0 ≤ η ≤ ", C6_ETA_MAX, ")")
+ival12(lo, hi, fmt) = isnan(lo) && isnan(hi) ? "not bracketed" :
+                      isnan(lo) ? "< " * fmt(hi) : isnan(hi) ? "> " * fmt(lo) : fmt(lo) * "-" * fmt(hi)
+for (m, r, r3) in zip(FIELD_MODELS, eta_results, cqd_results)
+    e4(x) = @sprintf("%.3g", x); f3(x) = @sprintf("%.3f", x)
+    println("  ", m.name)
+    @printf("    step 1 (parallel):      k_i = %.4g (%s),  η = %.3f (%s),  Dc1 = %.5f,  χ² = %.2f/%d%s\n",
+            r.ki, ival12(r.ki_lo, r.ki_hi, e4), r.η, ival12(r.η_lo, r.η_hi, f3), r.Dc1, r.chi2_par, r.n_par,
+            r.Dc1_at_edge ? "   (Dc1 at the scan edge)" : "")
+    @printf("      Chapter 3 (η = 1):    k_i = %.4g,  χ² = %.2f/%d    |  η unbounded above: η = %.3f, k_i = %.4g, χ² = %.2f\n",
+            r3.ki, r3.chi2_par, r3.n_par, r.η_free, r.ki_free, r.chi2_free)
+    @printf("      η k_i = %.4g  (Chapter 3: %.4g)\n", r.η * r.ki, r3.ki)
+    @printf("    step 2 (antiparallel):  κ = %.4f ± %.4f,  χ² = %.2f/%d  (pure CQD, w = 0: %.1f;  Chapter 3 κ = %.4f, χ² = %.2f)\n",
+            r.κ, r.κ_err, r.chi2_anti, r.n_anti, r.chi2_anti_pure, r3.p, r3.chi2_anti)
+    @printf("      check, η free:        η = %.3f ± %.3f,  κ = %.4f ± %.4f,  χ² = %.2f/%d\n",
+            r.ηa, r.ηa_err, r.κa, r.κa_err, r.chi2_anti_free, r.n_anti)
+end
+
+# =============================================================================
+# 12.5  Figure: fit with η, and the η profile
+# =============================================================================
+#
+# Fig. 13. Top: both separation sets with the η fit (solid black) and the Chapter 3 fit, η = 1
+# (dashed gray), for the field model FIELD_MODELS[C6_MODEL]. Bottom: profile Δχ²(η) of the
+# parallel set (Dc1 minimized at each η), with the Δχ² = 1 line.
+
+let m = FIELD_MODELS[C6_MODEL], r = eta_results[C6_MODEL], r3 = cqd_results[C6_MODEL]
+    global fig13 = Figure(size = (900, 1000))
+    ax = Axis(fig13[1, 1]; xlabel = L"I\ \mathrm{(A)}", ylabel = SEP_YLABEL, xticks = 0:0.5:4,
+              yticks = SEP_YLIMS[1]:SEP_YLIMS[2],
+              title = "CQD fit with a transport efficiency η  ($(m.name), f = $(F_DIV), N = $(N_BN))")
+    e4(x) = @sprintf("%.3g", x); f3(x) = @sprintf("%.3f", x)
+    lines!(ax, r.I_fit, r.dD.par; color = :black, linewidth = 2,
+           label = @sprintf("η fit:  η = %.3f (%s),  kᵢ = %.4g (%s),  χ²_par = %.2f/%d;  κ = %.4f ± %.4f,  χ²_anti = %.2f/%d",
+                            r.η, ival12(r.η_lo, r.η_hi, f3), r.ki, ival12(r.ki_lo, r.ki_hi, e4),
+                            r.chi2_par, r.n_par, r.κ, r.κ_err, r.chi2_anti, r.n_anti))
+    lines!(ax, r.I_fit, r.dD.anti; color = :black, linewidth = 2)
+    lines!(ax, r3.I_fit, r3.dD.par; color = INK2, linestyle = :dash, linewidth = 2,
+           label = @sprintf("Chapter 3 (η = 1):  kᵢ = %.4g,  χ²_par = %.2f/%d;  κ = %.4f,  χ²_anti = %.2f/%d",
+                            r3.ki, r3.chi2_par, r3.n_par, r3.p, r3.chi2_anti, r3.n_anti))
+    lines!(ax, r3.I_fit, r3.dD.anti; color = INK2, linestyle = :dash, linewidth = 2)
+    separation!(ax, curves, curves[1].I)
+    xlims!(ax, -0.1, 3.8)
+    Legend(fig13[2, 1], ax; framevisible = false, merge = true, tellheight = true, tellwidth = false,
+           halign = :left, labelsize = 13)
+
+    χ²ref = min(r.chi2_par, minimum(r.prof))
+    ax2 = Axis(fig13[3, 1]; xlabel = L"\eta", ylabel = L"\Delta\chi^2_{par}\ (\mathrm{profiled\ over\ } D_{c1})",
+               xticks = 0:0.1:1)
+    lines!(ax2, r.ηs, r.prof .- χ²ref; color = :black, linewidth = 2)
+    hlines!(ax2, 1; color = INK2, linestyle = :dash, linewidth = 1)
+    vlines!(ax2, r.η; color = :red, linewidth = 1)
+    ylims!(ax2, 0, min(25, maximum(r.prof .- χ²ref)) * 1.05 + 0.5)
+    xlims!(ax2, 0, C6_ETA_MAX)
+    rowsize!(fig13.layout, 3, Relative(0.28))
+    rowgap!(fig13.layout, 6)
+end
+display(figtag!(fig13, "SG0_fig13_transport_efficiency"))
+savefig(fig13, "SG0_fig13_transport_efficiency")    # figures/with_ushape/SG0_fig13_transport_efficiency.{pdf,png}
+
+# =============================================================================
+# 12.6  Presentation figure and table of the η fit (field model FIELD_MODELS[C6_MODEL])
+# =============================================================================
+#
+# Same layout as the Section 7 presentation figure (plot_curves of
+# ../SG0_plotting_oct15_NYconference.jl, here with a fit): no title and no "Fig." tag; the η-fit
+# curves in black, drawn first so the data sit on top; legend: data, "Coquantum dynamics",
+# "Existing models". The table gives the fitted values of the same model, without χ².
+
+r12  = eta_results[C6_MODEL]
+r12c = cqd_results[C6_MODEL]                          # Chapter 3 (η = 1), same field model
+fig13b = Figure(size = (1000, 560), fontsize = 20)
+ax13b  = Axis(fig13b[1, 1];
+              xlabel = "SG0 current (A)", ylabel = SEP_YLABEL,
+              xticks = 0:3, yticks = -2:5,
+              limits = (-0.15, 3.8, -2.7, 5.4),
+              xminorticksvisible = true, yminorticksvisible = true,
+              xminorgridvisible = true, yminorgridvisible = true,
+              xminorticks = IntervalsBetween(5), yminorticks = IntervalsBetween(2),
+              xgridcolor = (:black, 0.12), ygridcolor = (:black, 0.12),
+              xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05))
+zero_line13b = hlines!(ax13b, 0; color = :black, linestyle = :dash, linewidth = 1.8)
+fit_line13b  = lines!(ax13b, r12.I_fit, r12.dD.par; color = :black, linewidth = 2.5)
+lines!(ax13b, r12.I_fit, r12.dD.anti; color = :black, linewidth = 2.5)
+handles13b = Any[]
+for (i, c) in enumerate(curves)
+    errorbars!(ax13b, c.I, c.y, c.yerror; color = (SEP_COLORS[i], 0.7), whiskerwidth = 10, linewidth = 2)
+    push!(handles13b, scatter!(ax13b, c.I, c.y; color = :transparent, marker = SEP_MARKERS[i],
+                               strokecolor = SEP_COLORS[i], strokewidth = 2, markersize = 16))
+end
+push!(handles13b, fit_line13b, zero_line13b)
+axislegend(ax13b, handles13b, [[c.label for c in curves]; "Coquantum dynamics"; "Existing models"];
+           position = :lt, framevisible = false, patchsize = (40, 20))
+display(fig13b)
+mkpath(FIGDIR)
+for ext in ("pdf", "svg", "png")
+    save(joinpath(FIGDIR, "SG0_fitted_experimental_data_20260706." * ext), fig13b;
+         (ext == "png" ? (px_per_unit = 3,) : ())...)
+end
+
+# Colors: field model magenta, η-fit values green (η bold), Chapter 3 reference values blue;
+# rounded borders in dark gray, bold cyan title, bold yellow column labels.
+let
+    println()
+    pretty_table(permutedims([FIELD_MODELS[C6_MODEL].name,
+                              @sprintf("%.3f", r12.η),
+                              @sprintf("%.4g", r12.ki),
+                              @sprintf("%.4f ± %.4f", r12.κ, r12.κ_err),
+                              @sprintf("%.4g", r12c.ki),
+                              @sprintf("%.4f ± %.4f", r12c.p, r12c.p_err)]);
+                 title = "Section 12 - CQD fit with a transport efficiency η",
+                 subtitle = @sprintf("f = %g,  N = %g,  DIR: %s", F_DIV, N_BN,
+                                     DIR_MODE === :geom ? "geometric" : "from the 13-px baseline"),
+                 column_labels = [["SG0 field model", "η", "k_i", "κ", "k_i", "κ"],
+                                  ["", "fitted", "with η", "with η", "Chapter 3, η = 1", "Chapter 3, η = 1"]],
+                 source_notes = "η and k_i from the parallel set; κ from the antiparallel set with η and k_i fixed.",
+                 alignment = [:l, :c, :c, :c, :c, :c],
+                 table_format = TextTableFormat(borders = text_table_borders__unicode_rounded),
+                 style = TextTableStyle(title = crayon"bold cyan", subtitle = crayon"italics light_gray",
+                                        first_line_column_label = crayon"bold yellow",
+                                        column_label = crayon"light_yellow",
+                                        source_note = crayon"italics dark_gray",
+                                        table_border = crayon"dark_gray"),
+                 highlighters = [TextHighlighter((d, i, j) -> j == 1, crayon"bold magenta"),
+                                 TextHighlighter((d, i, j) -> j == 2, crayon"bold light_green"),
+                                 TextHighlighter((d, i, j) -> j in (3, 4), crayon"light_green"),
+                                 TextHighlighter((d, i, j) -> j in (5, 6), crayon"light_blue")],
+                 fit_table_in_display_vertically = false,
+                 fit_table_in_display_horizontally = false)
 end
 
 println("\nFigures written to ", abspath(FIGDIR))
