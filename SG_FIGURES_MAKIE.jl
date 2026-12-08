@@ -89,7 +89,7 @@ cd(@__DIR__)
 const BASE_PATH = raw"F:\SternGerlachExperiments"
 const STUDIES_DIR = joinpath(@__DIR__, "data_studies")
 
-DATASET_YEAR = "2026"                     # ← THE data-set switch: "2025" or "2026"
+DATASET_YEAR = "2025"                     # ← THE data-set switch: "2025" or "2026"
 KI_FIT     = 1.73e-6                    # ← optional hand-set kᵢ; leave unset (or `nothing`) to use
                                           #   fit/cqd/ki of the latest fit archive of the data set
 
