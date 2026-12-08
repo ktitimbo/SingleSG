@@ -1,5 +1,9 @@
 \documentclass[tikz,border=6pt]{standalone}
 
+%pdftoppm -png -r 150 -singlefile SG_setup_3D_img_rot_noS2.pdf SG_setup_3D_img_rot_noS2
+%pdftocairo -svg SG_setup_3D_img_rot_noS2.pdf SG_setup_3D_img_rot_noS2.svg
+
+
 \usepackage{amsmath}
 \usetikzlibrary{3d,arrows.meta,calc}
 
@@ -430,7 +434,6 @@
 % =====================================================================
 % 8) LABELS
 % =====================================================================
-\node[font=\small, anchor=south west]     at (-\px,\ySa,\pz) {$\mathrm{S}_1$};
 
 % Tilted labels: the text is laid in a plane of the setup (transform shape).
 % The canvas stretches 1 cm into one 3D unit (1 mm), so the text is scaled
@@ -444,6 +447,18 @@
 \begin{scope}[canvas is yz plane at x=-\ox]
     \node[transform shape, xscale=\sY, yscale=\sZ, font=\bfseries\small, anchor=south]
         at ({0.5*(\yOven+\yOvenBack)},\oz+1) {Oven};
+\end{scope}
+% S1: printed on the gray front face of the plate (tilted with the plate).
+% Position in the plane of the face: (x, z), x = 0 is the slit centre,
+% negative x is to the right on the page, z is up (plate spans +-\px, +-\pz).
+%   E (corner):        \def\sOneX{-7}  \def\sOneZ{7.5}
+%   B (above the slit): \def\sOneX{0}   \def\sOneZ{7.5}
+% \def\sOneX{-7}  \def\sOneZ{7.5}     % <- option 1
+% \def\sOneX{0}   \def\sOneZ{7.5}     % <- option 2
+\def\sOneX{7}   \def\sOneZ{7.5}     % <- option 3
+\begin{scope}[canvas is xz plane at y=\ySa+\tp]
+    \node[transform shape, xscale=-\sX, yscale=\sZ, font=\small]
+        at (\sOneX,\sOneZ) {$\mathrm{S}_1$};
 \end{scope}
 % magnet: runs along the magnet (y), centred on it (mid-length, x = 0)
 \begin{scope}[canvas is yz plane at x=0]
