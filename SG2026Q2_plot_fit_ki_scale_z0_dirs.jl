@@ -27,7 +27,7 @@ using Statistics          # mean, median, std for the points mean / median summa
 #   RUN_FOLDER = nothing                                    → the most recent run
 #   RUN_FOLDER = "FIT2026_per_round_fit_20261125T114053197" → that run
 RUN_FOLDER  = nothing
-RUN_PREFIX  = "FIT2026_per_round_fit_"
+RUN_PREFIX  = "FIT2026_PER_ROUND_FIT_"
 FIG_EXTS    = ["png", "pdf", "svg"]   # every figure is saved once in each of these formats
 SHOW_FIGS   = isinteractive()         # display the figures in the REPL; only save them when run as `julia script.jl`
 I_LINE_FRAC = 0.98                    # model curves start at I_LINE_FRAC · I_THRESHOLD
