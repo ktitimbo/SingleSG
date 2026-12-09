@@ -89,7 +89,7 @@ cd(@__DIR__)
 const BASE_PATH = raw"F:\SternGerlachExperiments"
 const STUDIES_DIR = joinpath(@__DIR__, "data_studies")
 
-DATASET_YEAR = "2025"                     # ← THE data-set switch: "2025" or "2026"
+DATASET_YEAR = "2026"                     # ← THE data-set switch: "2025" or "2026"
 KI_FIT     = 1.73e-6                    # ← optional hand-set kᵢ; leave unset (or `nothing`) to use
                                           #   fit/cqd/ki of the latest fit archive of the data set
 
@@ -870,7 +870,7 @@ checked for equal length so a truncated or mis-saved file is caught here rather 
 plotting time.
 """
 function load_experiment(filepath::AbstractString)
-    raw   = load(filepath)
+    raw   = JLD2_MyTools.rehash_loaded(load(filepath))   # see load_cqd_run: stale OrderedDict hashes
     title = joinpath(splitpath(filepath)[end-1:end]...)
 
     if haskey(raw, "data")
@@ -1122,8 +1122,8 @@ function plot_image_with_z_profile(data;
     # ── Bottom panel: the mean image ─────────────────────────────────────────
     ax_heatmap = Axis(
         layout[2, 1];
-        xlabel         = L"$z$ (pixels)",
-        ylabel         = L"$x$ (pixels)",
+        xlabel         = L"$z$ pixel index",
+        ylabel         = L"$x$ pixel index",
         xlabelsize     = label_size,
         ylabelsize     = label_size,
         xticklabelsize = ticklabel_size,
@@ -1301,7 +1301,8 @@ function load_cqd_run(sim_dir::AbstractString, profiles_file::AbstractString, ki
     isfile(path) || error("CQD screen file not found: $path")
     @info "Loading CQD screen data (large file, about a minute)" ki_target ki_sim = ki_grid[j] ratio = ki_grid[j] / ki_target file = files[j]
 
-    screen = load(path, "screen")
+    # rehash_loaded: OrderedDicts saved before Julia 1.13 have stale hash slots (KeyError on d[k])
+    screen = JLD2_MyTools.rehash_loaded(load(path, "screen"))
     if haskey(screen, :ki)
         isapprox(screen[:ki], ki_grid[j]; rtol = 1e-9) ||
             error("kᵢ stored in $(files[j]) ($(screen[:ki])) does not match the grid value $(ki_grid[j])")
