@@ -4,6 +4,82 @@ module JLD2_MyTools
     using JLD2
     using DataStructures: OrderedDict
 
+"""
+    rehash_loaded(x)
+
+Rebuild every `OrderedDict` inside `x` (recursively) so that key lookups work.
+
+JLD2 stores an `OrderedDict` field by field, including its hash-slot table
+`slots`. That table depends on `Base.hash`, which changed in Julia 1.13, and on
+the OrderedCollections layout (2.x adds `live`/`firstlive`/`lastlive`). A dict
+written under another Julia/OrderedCollections therefore loads with stale slots:
+iterating it still works (it walks `keys`/`vals`), but `d[k]` throws `KeyError`.
+Rebuilding from the stored key/value vectors recomputes the slots.
+If the stored layout does not match the installed OrderedCollections at all
+(e.g. a file written with 1.x read under 2.x, which lacks `live`), JLD2 returns
+a `JLD2.ReconstructedMutable` placeholder instead of an `OrderedDict`; its
+`keys`/`vals` fields are read and turned back into a real `OrderedDict`.
+Values that are not (reconstructed) `OrderedDict`s are returned unchanged.
+"""
+rehash_loaded(x) = x
+function rehash_loaded(d::OrderedDict{K,V}) where {K,V}
+    # iteration walks the stored key/value vectors (not the hash slots), so it is
+    # valid even when the slots are stale
+    out = OrderedDict{K,V}()
+    for (k, v) in d
+        out[k] = rehash_loaded(v)
+    end
+    return out
+end
+function rehash_loaded(rc::JLD2.ReconstructedMutable{N}) where {N}
+    startswith(String(N), "OrderedDict") || return rc
+    ks, vs = getproperty(rc, :keys), getproperty(rc, :vals)
+    # no `live` mask in 1.x files: deleted entries were compacted away when ndel == 0
+    getproperty(rc, :ndel) == 0 ||
+        @warn "rehash_loaded: stored $(N) has $(getproperty(rc, :ndel)) deleted entries; result may include them"
+    return OrderedDict(k => rehash_loaded(v) for (k, v) in zip(ks, vs))
+end
+
+# =============================================================================
+# FUTURE (disabled): portable on-disk format for OrderedDict
+# =============================================================================
+# Problem: by default JLD2 writes an OrderedDict exactly as it sits in memory
+# (slots, keys, vals, ndel, … and, in OrderedCollections 2.x, live/firstlive/
+# lastlive). Such files break when
+#   • Julia changes `Base.hash` (Julia 1.13): the stored `slots` table is stale,
+#     so `d[k]` throws KeyError (→ needs `rehash_loaded`);
+#   • OrderedCollections changes its struct fields (1.x ↔ 2.x): JLD2 returns a
+#     `JLD2.ReconstructedMutable` placeholder instead of an OrderedDict.
+#
+# Fix: tell JLD2 to save every OrderedDict as an ordered list of key => value
+# pairs and rebuild it (with fresh hashes) on load, the way JLD2 already handles
+# Base.Dict. No change is needed in the analysis code that uses the dicts.
+#
+# To enable: uncomment the block below. Notes before doing so:
+#   1. Only files WRITTEN after enabling use the new format. Files already on
+#      disk keep the old format and still need `rehash_loaded` (keep it).
+#   2. Every script that WRITES or READS the new files must load this module
+#      (include("Modules/JLD2_MyTools.jl")) first, so the conversion is defined.
+#      Without it, JLD2 still loads the file, but as `ODSerialized` objects
+#      (or a ReconstructedMutable of them) and not as OrderedDicts.
+#   3. Defining `JLD2.writeas` for OrderedDict changes JLD2 behaviour for the
+#      whole Julia session (type piracy). That is intended here, but it means any
+#      other code in the same session that saves OrderedDicts uses it too.
+#   4. Check after enabling: write a small nested OrderedDict, reload it in a
+#      fresh Julia session, and confirm `d[k]` works and the order is kept.
+#   5. Renaming or moving `ODSerialized` breaks files written with it, because
+#      JLD2 stores the type name (JLD2_MyTools.ODSerialized). Keep the name.
+#
+# struct ODSerialized{K,V}
+#     kv::Vector{Pair{K,V}}
+# end
+# JLD2.writeas(::Type{OrderedDict{K,V}}) where {K,V} = ODSerialized{K,V}
+# JLD2.wconvert(::Type{ODSerialized{K,V}}, d::OrderedDict{K,V}) where {K,V} =
+#     ODSerialized{K,V}(collect(d))
+# JLD2.rconvert(::Type{OrderedDict{K,V}}, s::ODSerialized{K,V}) where {K,V} =
+#     OrderedDict{K,V}(s.kv)
+# =============================================================================
+
 function make_keypath_qm(nz::Int, σw::Float64, λ0::Float64)
     # This generates the keys for files as qm_screen_profiles_f1_table
 
