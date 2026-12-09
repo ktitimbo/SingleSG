@@ -278,7 +278,7 @@ const fs_leg_dir = 16
 const EXPORT_N_DENSE = 2000    # points of the dense current grid (0, 1] A in SG_fit_export.jld2
 const RUN_STAMP  = Dates.format(T_START, "yyyymmddTHHMMSSsss");
 const RUN_OUTDIR = joinpath(@__DIR__, "data_studies",
-                            "FIT2026_per_round_fit_" * RUN_STAMP);
+                            "FIT2026_PER_ROUND_FIT_" * RUN_STAMP);
 
 ##################################################################################################
 #  END OF SETTINGS
@@ -1747,7 +1747,7 @@ missing_ki = [ki for ki in cqd_info.ki if (:up, ki, NZ_FIXED, σW_FIXED, λ0_FIX
 # QM reference curve z_max(I) → cubic spline zqm(I)  (mm)
 # -----------------------------------------------------------------------------
 data_qm = jldopen(table_qm_path, "r") do file
-    file[JLD2_MyTools.make_keypath_qm(NZ_FIXED, σW_FIXED, λ0_FIXED)]
+    JLD2_MyTools.rehash_loaded(file[JLD2_MyTools.make_keypath_qm(NZ_FIXED, σW_FIXED, λ0_FIXED)])
 end;
 Ic_QM   = [data_qm[i][:Icoil] for i in eachindex(data_qm)];
 zmax_QM = [data_qm[i][:z_max_smooth_spline_mm] for i in eachindex(data_qm)];
@@ -1761,7 +1761,7 @@ z_up_ki = Matrix{Float64}(undef, nI, n_ki);
 for (i, ki) in enumerate(cqd_meta[:ki])
     println("\t($(@sprintf("%03d", i))/$(n_ki)) loading ki=$(@sprintf("%2.1e", 1e-6*ki))")
     data_up = jldopen(table_cqd_path, "r") do file
-        file[JLD2_MyTools.make_keypath_cqd(:up, ki, NZ_FIXED, σW_FIXED, λ0_FIXED)]
+        JLD2_MyTools.rehash_loaded(file[JLD2_MyTools.make_keypath_cqd(:up, ki, NZ_FIXED, σW_FIXED, λ0_FIXED)])
     end
     z_up_ki[:, i] = [data_up[l][:z_max_smooth_spline_mm] for l in 1:nI]
 end
@@ -1921,7 +1921,7 @@ function analyze_directory(DATA_DIR::AbstractString)
 
     exp_key   = JLD2_MyTools.make_keypath_exp(DATA_DIR, NZ_EXP, λ0_EXP)
     exp_entry = jldopen(experiment_path, "r") do f
-        f[exp_key]
+        JLD2_MyTools.rehash_loaded(f[exp_key])
     end;
     @info "Experimental entry loaded" key = exp_key runstamp = get(exp_entry, :RUNSTAMP, "n/a")
 
