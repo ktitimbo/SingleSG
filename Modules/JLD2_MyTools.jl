@@ -31,6 +31,10 @@ function rehash_loaded(d::OrderedDict{K,V}) where {K,V}
     end
     return out
 end
+# Base.Dict is already rebuilt by JLD2 on load, but its values may be stale
+# OrderedDicts (e.g. `load(path)` → Dict{String,Any} holding OrderedDicts).
+# Only the containers are rebuilt; arrays inside are not copied.
+rehash_loaded(d::Dict{K,V}) where {K,V} = Dict{K,V}(k => rehash_loaded(v) for (k, v) in d)
 function rehash_loaded(rc::JLD2.ReconstructedMutable{N}) where {N}
     startswith(String(N), "OrderedDict") || return rc
     ks, vs = getproperty(rc, :keys), getproperty(rc, :vals)
