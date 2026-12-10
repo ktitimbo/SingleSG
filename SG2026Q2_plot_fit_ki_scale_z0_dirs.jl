@@ -4,23 +4,26 @@
 # directories together.
 #
 # Units in the file: current A, field T, gradient T/m, positions mm, ki ×1e-6.
-# Figures are saved in <run folder>/plots/, once per format in FIG_EXTS (<ext> = png, pdf, svg):
-#   <run folder>/plots/<dir>/<dir>_vsI.<ext>          vs current: data, existing models, CQD
-#   <run folder>/plots/<dir>/<dir>_vsI_noCQD.<ext>    vs current: data and existing models only
-#   <run folder>/plots/<dir>/<dir>_vsG.<ext>          vs field gradient
-#   <run folder>/plots/<dir>/<dir>_vsB.<ext>          vs magnetic field
-#   <run folder>/plots/<dir>/<dir>_relerr.<ext>       relative error (model − exp)/exp (%) vs current, QM and CQD
-#   <run folder>/plots/<dir>/<dir>_pull.<ext>         pulls (model − exp)/δz vs current, QM and CQD, ±1/±2 bands
-#   <run folder>/plots/<dir>/<dir>_relerr_pull.<ext>  relative error (top) and pulls (bottom), shared current axis
-#   <run folder>/plots/summary_all.<ext>                 every point of every directory + CQD (median fit parameters)
-#   <run folder>/plots/summary_points_mean.<ext>         mean ± std of the points per current
-#   <run folder>/plots/summary_points_median.<ext>       median ± NMAD of the points per current
-#   <run folder>/plots/summary_stacked_fitmedian.<ext>   one 3:1 panel per directory, CQD with the median fit parameters
-#   <run folder>/plots/summary_stacked_fitmean.<ext>     the same, CQD with the mean fit parameters
+# Figures are saved in <run folder>/plots/, once per format in FIG_EXTS (<ext> = png, pdf, svg): — [n] = section number below
+#   [1]  <run folder>/plots/<dir>/<dir>_vsI.<ext>          vs current: data, existing models, CQD
+#   [2]  <run folder>/plots/<dir>/<dir>_vsI_noCQD.<ext>    vs current: data and existing models only
+#   [3]  <run folder>/plots/<dir>/<dir>_vsG.<ext>          vs field gradient
+#   [4]  <run folder>/plots/<dir>/<dir>_vsB.<ext>          vs magnetic field
+#   [5]  <run folder>/plots/<dir>/<dir>_relerr.<ext>       relative error (model − exp)/exp (%) vs current, QM and CQD
+#   [6]  <run folder>/plots/<dir>/<dir>_pull.<ext>         pulls (model − exp)/δz vs current, QM and CQD, ±1/±2 bands
+#   [7]  <run folder>/plots/<dir>/<dir>_relerr_pull.<ext>  relative error (top) and pulls (bottom), shared current axis
+#   [8]  <run folder>/plots/<dir>/<dir>_collapse_cycles.<ext> number of collapse cycles Δt_SG/τ_c vs current, own kᵢ
+#   [9]  <run folder>/plots/<dir>/<dir>_relerr_cycles.<ext> relative error (top) and collapse cycles (bottom), shared current axis
+#   [10] <run folder>/plots/summary_all.<ext>                 every point of every directory + CQD (median fit parameters)
+#   [11] <run folder>/plots/summary_points_mean.<ext>         mean ± std of the points per current
+#   [11] <run folder>/plots/summary_points_median.<ext>       median ± NMAD of the points per current
+#   [12] <run folder>/plots/summary_stacked_fitmedian.<ext>   one 3:1 panel per directory, CQD with the median fit parameters
+#   [12] <run folder>/plots/summary_stacked_fitmean.<ext>     the same, CQD with the mean fit parameters
 
 using JLD2
 using CairoMakie
 using Statistics          # mean, median, std for the points mean / median summaries
+include(joinpath(@__DIR__, "Modules", "JLD2_MyTools.jl"))   # rehash_loaded, for the CQD screen files of section [8]
 
 # ---- settings -------------------------------------------------------------------
 # Run to plot: a folder data_studies/FIT2026_per_round_fit_<TIMESTAMP>/ (TIMESTAMP = yyyymmddTHHMMSSsss).
@@ -44,6 +47,15 @@ CQD_LINE     = (color = :red,  linewidth = 2)                          # CQD fit
 CQD_SUM_LINE = (color = :red,  linewidth = 2.5)                        # CQD with the median fit parameters, summary figures
 GLOBAL_LINE  = (color = :dodgerblue, linewidth = 2.5)                  # CQD with the median / mean fit parameters, stacked figures
 OWN_LINE     = (color = :red, linewidth = 4, linestyle = :dot)         # the directory's own CQD fit, stacked figures
+CYCLES_LINE  = (color = :black, linewidth = 2)                         # number of collapse cycles, section [8]: neutral, not the CQD red
+# section [8], collapse cycles: time of flight from the CQD simulation screen files
+DIR_PRINT_COLORS = [:cyan, :magenta, :yellow, :green, :light_blue, :light_red]   # directory names in the screen output of section [8], cycled
+N_YMAX       = 40                     # upper y limit of every collapse-cycles plot, section [8]
+PLOT_COLLAPSE_CYCLES = true           # false → skip section [8] (it loads one ≈16 GB screen file per simulated kᵢ, ≈1 min each)
+CQD_SIM_DIR  = raw"F:\SternGerlachExperiments\SIMULATIONS\2026Q2_SETUP\CQD_T205_8M_Bexp"
+CQD_PROFILES = "cqd_8M_up_profiles.jld2"  # in CQD_SIM_DIR: kᵢ grid (meta/ki), branch and screen-file list (meta/files)
+Y_SG         = 7.0e-2                 # (m) SG magnet length: Δt_SG = Y_SG / v_y
+γₑ           = -1.76085962784e11      # (s⁻¹ T⁻¹) electron gyromagnetic ratio: τ_c = 1 / (kᵢ |γₑ| B)
 
 # ---- export file, threshold and output folder ------------------------------------
 # (TIMESTAMP has a fixed width, so the alphabetical maximum is the newest run)
@@ -69,7 +81,7 @@ MINOR_DECADE_TICKS = vcat((1:9) .* 1e-3, (1:9) .* 1e-2, (1:9) .* 1e-1, [1.0])   
 CairoMakie.activate!(type = "png", px_per_unit = 3)
 set_theme!(theme_latexfonts())
 
-## ---- per directory: vs SG current (<dir>_vsI) --------------------------------------
+## ---- [1] per directory: vs SG current (<dir>_vsI) --------------------------------------
 
 for d in directories
     g = "directories/" * d * "/"
@@ -127,7 +139,7 @@ for d in directories
     end
 end
 
-## ---- per directory: vs SG current without the CQD curve (<dir>_vsI_noCQD) ---------
+## ---- [2] per directory: vs SG current without the CQD curve (<dir>_vsI_noCQD) ---------
 for d in directories
     g = "directories/" * d * "/"
 
@@ -180,7 +192,7 @@ for d in directories
     end
 end
 
-## ---- per directory: vs magnetic-field gradient (<dir>_vsG) ---------------------------
+## ---- [3] per directory: vs magnetic-field gradient (<dir>_vsG) ---------------------------
 for d in directories
     g = "directories/" * d * "/"
 
@@ -237,7 +249,7 @@ for d in directories
     end
 end
 
-## ---- per directory: vs magnetic field (<dir>_vsB) ------------------------------------
+## ---- [4] per directory: vs magnetic field (<dir>_vsB) ------------------------------------
 for d in directories
     g = "directories/" * d * "/"
 
@@ -294,7 +306,7 @@ for d in directories
     end
 end
 
-## ---- per directory: relative error vs SG current (<dir>_relerr) ------------------------
+## ---- [5] per directory: relative error vs SG current (<dir>_relerr) ------------------------
 # relative error (model − exp)/exp at the measured points, as stored by the fitting script
 # (relerr_qm / relerr_cqd, dimensionless; plotted in %)
 for d in directories
@@ -310,6 +322,7 @@ for d in directories
         xlabel = "SG current (mA)", 
         # ylabel = L"(\mathrm{model}-\mathrm{exp})/\mathrm{exp}\ (\%)",
         ylabel = L"Fractional deviation $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/z_{\mathrm{exp}}$",
+        yticks = round.(-5:0.1:5; digits = 1),       # major y ticks every 0.1, every directory
         xticks = I_TICKS,
         xminorticks = MINOR_DECADE_TICKS,
         yminorticks = IntervalsBetween(5),
@@ -343,7 +356,7 @@ for d in directories
     end
 end
 
-## ---- per directory: pulls vs SG current (<dir>_pull) ---------------------------------
+## ---- [6] per directory: pulls vs SG current (<dir>_pull) ---------------------------------
 # pull (model − exp)/δz at the measured points, as stored by the fitting script (pull_qm / pull_cqd);
 # grey bands at ±1 and ±2, as in fig003 of the fitting script; χ²_red of each fit in the legend
 for d in directories
@@ -396,7 +409,7 @@ for d in directories
     end
 end
 
-## ---- per directory: relative error and pulls stacked, shared current axis (<dir>_relerr_pull) ----
+## ---- [7] per directory: relative error and pulls stacked, shared current axis (<dir>_relerr_pull) ----
 # top: fractional deviation (relerr_qm / relerr_cqd), bottom: normalized residual (pull_qm / pull_cqd);
 # the same data and styles as <dir>_relerr and <dir>_pull, x tick labels only on the bottom panel
 for d in directories
@@ -461,7 +474,222 @@ for d in directories
     end
 end
 
-## ---- summary_all: all directories + CQD with the median fit values (vs SG current) ----
+## ---- [8] per directory: number of collapse cycles Δt_SG / τ_c vs SG current (<dir>_collapse_cycles) ----
+# N(I) = Δt_SG(I) / τ_c(I), one figure per directory, with
+#   τ_c   = 1 / (kᵢ |γₑ| B(I))   kᵢ of the directory's own CQD fit (directories/<dir>/ki, ×1e-6);
+#                                B(I) the field calibration stored in the export (cqd/current → cqd/magnetic_field)
+#   Δt_SG = Y_SG / v_y per atom, averaged over the atoms reaching the screen in the CQD simulation whose
+#           kᵢ is the closest to the directory's (log distance); v_y = v0y (column 5 of the screen array),
+#           not changed by the SG force. Evaluated at the simulated currents (I > 0).
+# Each simulated kᵢ is loaded once (≈16 GB, about a minute) and only its ⟨Δt_SG⟩(I) is kept.
+# PLOT_COLLAPSE_CYCLES = false in settings skips this section.
+
+"Linear interpolation of the table (xs ascending, ys) at the points xq."
+function interp_lin(xq, xs, ys)
+    map(xq) do x
+        k = clamp(searchsortedlast(xs, x), 1, length(xs) - 1)
+        ys[k] + (x - xs[k]) / (xs[k+1] - xs[k]) * (ys[k+1] - ys[k])
+    end
+end
+
+"⟨Δt_SG⟩ = mean(Y_SG / v0y) over the atoms reaching the screen, for every simulated current I > 0."
+function tof_from_screen(path, y_sg; v_col = 5)
+    # rehash_loaded: OrderedDicts saved under another Julia version have stale hash slots (KeyError on d[k])
+    screen   = JLD2_MyTools.rehash_loaded(jldopen(fh -> fh["screen"], path, "r"))
+    currents = collect(Float64, screen[:Icoils])
+    data     = screen[:data]                            # data[i]: one row per atom at currents[i]
+    length(data) == length(currents) || error("$(basename(path)): $(length(data)) data blocks for $(length(currents)) currents")
+    pos = findall(>(0), currents)                       # I = 0 excluded: B → 0 and τ_c diverges there
+    return (I = currents[pos], tof = [mean(y_sg ./ @view(data[i][:, v_col])) for i in pos])
+end
+
+"Print `<dir>: ` in bold, in the directory's own colour (DIR_PRINT_COLORS, by position in `directories`)."
+print_dir(d) = printstyled(d, ": "; bold = true,
+    color = DIR_PRINT_COLORS[mod1(findfirst(==(d), directories), length(DIR_PRINT_COLORS))])
+
+cycles = Dict{String, NamedTuple}()    # per directory: I, N and the y range of the plot, used again in section [9]
+if PLOT_COLLAPSE_CYCLES
+    # kᵢ grid of the simulation and its screen files
+    sim_branch, sim_ki, sim_files = jldopen(joinpath(CQD_SIM_DIR, CQD_PROFILES), "r") do fh
+        m = fh["meta"]
+        kis = haskey(m, "ki")              ? m["ki"] :
+              haskey(m, "induction_coeff") ? 1e-6 .* m["induction_coeff"] :
+              error("No kᵢ grid (meta/ki or meta/induction_coeff) in $(CQD_PROFILES)")
+        (String(m["branch"]), collect(Float64, kis), collect(String, m["files"]))
+    end
+    length(sim_ki) == length(sim_files) || error("kᵢ grid and file list differ in length in $(CQD_PROFILES)")
+
+    # kᵢ of every directory and the closest simulated kᵢ
+    ki_dir  = Dict(d => 1e-6 * f["directories/" * d * "/ki"] for d in directories)
+    sim_idx = Dict(d => argmin(abs.(log.(sim_ki) .- log(ki_dir[d]))) for d in directories)
+
+    # ⟨Δt_SG⟩(I): each needed simulated kᵢ loaded once, its screen data dropped right after
+    tof_sim = Dict{Int, NamedTuple}()
+    for j in sort(unique(values(sim_idx)))
+        path = joinpath(CQD_SIM_DIR, sim_branch, sim_files[j])
+        isfile(path) || error("CQD screen file not found: $path")
+        println("loading CQD screen data for kᵢ = ", sim_ki[j], " (", sim_files[j], ", large file, about a minute)")
+        tof_sim[j] = tof_from_screen(path, Y_SG)
+        GC.gc()
+    end
+
+    for d in directories
+        g  = "directories/" * d * "/"
+        ki = ki_dir[d]
+        j  = sim_idx[d]
+        I  = tof_sim[j].I
+        Δt = tof_sim[j].tof
+
+        # field at the simulated currents, from the calibration grid of the export
+        I_B = f[g * "cqd/current"]; B_B = f[g * "cqd/magnetic_field"]
+        ok  = I .>= first(I_B)                          # stay inside the calibration grid
+        I, Δt = I[ok], Δt[ok]
+        τc  = inv.(ki * abs(γₑ) .* interp_lin(I, I_B, B_B))
+        N   = Δt ./ τc                                  # markers: the simulated currents
+        # continuous line on the dense calibration grid (between the first and last simulated current):
+        # B (hence τ_c) taken directly, ⟨Δt_SG⟩ interpolated in log I – log Δt between the simulated currents
+        dense = (I_B .>= first(I)) .& (I_B .<= last(I))
+        I_l   = I_B[dense]
+        N_l   = exp.(interp_lin(log.(I_l), log.(I), log.(Δt))) .* (ki * abs(γₑ) .* B_B[dense])
+        println("\n")
+        print_dir(d)
+        println("kᵢ = ", round(1e6 * ki; digits = 3), "e-6 (simulated kᵢ for Δt_SG: ", sim_ki[j],
+            ");  ⟨Δt_SG⟩ = ", round(1e6 * first(Δt); digits = 1), " μs at ", round(1e3 * first(I); digits = 2),
+            " mA → ", round(1e6 * last(Δt); digits = 1), " μs at ", round(1e3 * last(I); digits = 2), " mA")
+
+        # current where N crosses 1 (one collapse per transit): first sign change of N − 1,
+        # interpolated linearly in log I – log N between the two simulated currents around it
+        k1 = findfirst(k -> (N[k] - 1) * (N[k+1] - 1) <= 0, 1:length(N)-1)
+        if k1 === nothing
+            print_dir(d)
+            println("N = Δt_SG/τ_c does not cross 1 between ", round(1e3 * first(I); digits = 2),
+                " and ", round(1e3 * last(I); digits = 2), " mA")
+        else
+            t   = -log(N[k1]) / (log(N[k1+1]) - log(N[k1]))
+            I_1 = exp(log(I[k1]) + t * (log(I[k1+1]) - log(I[k1])))
+            print_dir(d)
+            println("N = Δt_SG/τ_c = 1 at I = ", round(1e3 * I_1; digits = 2), " mA")
+        end
+
+        # y range: lower limit from the points inside I_LIMS (30 % margin on the log axis, N = 1 kept
+        # in view), upper limit fixed at N_YMAX for every directory
+        shown    = (I .>= I_LIMS[1]) .& (I .<= I_LIMS[2])
+        ylo, yhi = min(minimum(N[shown]), 1.0) / 1.3, N_YMAX
+        decs     = floor(Int, log10(ylo)):ceil(Int, log10(yhi))
+        cycles[d] = (; I, N, I_l, N_l, ylo, yhi, decs)  # kept for the stacked figure of section [9]
+
+        fig = Figure(size = (1200, 600))
+        ax  = Axis(fig[1, 1];
+            xscale = log10, yscale = log10,
+            xlabel = "SG current (mA)", ylabel = L"Flight time $\Delta t_{\mathrm{SG}}$ / collapse time $\tau_{c}$",
+            xticks = I_TICKS,
+            yticks = (exp10.(decs), [p >= 0 ? string(10^p) : string(exp10(p)) for p in decs]),   # plain numbers: 0.1, 1, 10
+            xminorticks = MINOR_DECADE_TICKS,
+            yminorticks = IntervalsBetween(9),
+            xminorticksvisible = true, yminorticksvisible = true,
+            xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+            xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+            xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+
+        hlines!(ax, 1; color = :gray50, linestyle = :dash, linewidth = 2.5)  # one collapse per transit (gray: apart from the black curve)
+        lines!(ax, I_l, N_l; CYCLES_LINE...,             # interpolated, continuous
+            # label = L"$k_i = %$(round(1e6 * ki; digits = 4)) \times 10^{-6}$"
+            )
+        scatter!(ax, I, N; marker = :circle, markersize = 11, color = :white,   # simulated currents: empty circles
+            strokecolor = CYCLES_LINE.color, strokewidth = 1.5)
+
+        xlims!(ax, I_LIMS...)
+        ylims!(ax, ylo, yhi)
+        SHOW_DIR_LABEL && text!(ax, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
+            font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
+        # axislegend(ax; position = :lt, labelsize = 16,
+        #     framevisible = false, backgroundcolor = :transparent,
+        #     patchsize = (45, 12)          # (width, height) of the legend symbols: longer line samples
+        # )
+        SHOW_FIGS && display(fig)
+
+        outdir = joinpath(PLOT_DIR, d)
+        mkpath(outdir)
+        for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+            save(joinpath(outdir, "$(d)_collapse_cycles.$(ext)"), fig)
+            println("saved ", joinpath(outdir, "$(d)_collapse_cycles.$(ext)"))
+        end
+    end
+end
+
+## ---- [9] per directory: relative error and collapse cycles stacked, shared current axis (<dir>_relerr_cycles) ----
+# top: fractional deviation (relerr_qm / relerr_cqd), as in section [5];
+# bottom: number of collapse cycles Δt_SG / τ_c, as in section [8] (same N(I) and y range, kept in `cycles`);
+# x tick labels only on the bottom panel. Needs section [8]: skipped when PLOT_COLLAPSE_CYCLES = false.
+for d in directories
+    haskey(cycles, d) || continue
+    g = "directories/" * d * "/"
+
+    I      = f[g * "current"]
+    re_qm  = f[g * "relerr_qm"]
+    re_cqd = f[g * "relerr_cqd"]
+    c      = cycles[d]                                  # I, N, ylo, yhi, decs of section [8]
+
+    fig = Figure(size = (1200, 1000))
+    axis_kw = (xscale = log10,
+        xticks = I_TICKS,
+        xminorticks = MINOR_DECADE_TICKS,
+        xminorticksvisible = true, yminorticksvisible = true,
+        xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+        xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+    ax_re  = Axis(fig[1, 1]; axis_kw...,
+        yticks = round.(-1:0.1:1; digits = 1),       # major y ticks every 0.1, every directory
+        yminorticks = IntervalsBetween(5),
+        xtickalign = 1, xminortickalign = 1,        # x ticks point inside: no room left for them between the panels
+        ylabel = L"Fractional deviation $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/z_{\mathrm{exp}}$")
+    ax_cyc = Axis(fig[2, 1]; axis_kw...,
+        yscale = log10,
+        yticks = (exp10.(c.decs), [p >= 0 ? string(10^p) : string(exp10(p)) for p in c.decs]),   # plain numbers: 0.1, 1, 10
+        yminorticks = IntervalsBetween(9),
+        xlabel = "SG current (mA)",
+        ylabel = L"Flight time $\Delta t_{\mathrm{SG}}$ / collapse time $\tau_{c}$")
+
+    # top: relative error, as in section [5]
+    hlines!(ax_re, 0; color = :black, linewidth = 1.5, linestyle = :dash)    # model = experiment
+    scatterlines!(ax_re, I, re_qm; color = QM_LINE.color, linewidth = 1.5,
+        marker = :rect, markersize = 10, markercolor = :white,
+        strokecolor = QM_LINE.color, strokewidth = 1.5, label = "Existing models")
+    scatterlines!(ax_re, I, re_cqd; color = CQD_LINE.color, linewidth = 1.5,
+        marker = :circle, markersize = 10, markercolor = :white,
+        strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
+
+    # bottom: collapse cycles, as in section [8]
+    hlines!(ax_cyc, 1; color = :gray50, linestyle = :dash, linewidth = 2.5)  # one collapse per transit
+    lines!(ax_cyc, c.I_l, c.N_l; CYCLES_LINE...)                       # interpolated, continuous
+    scatter!(ax_cyc, c.I, c.N; marker = :circle, markersize = 11, color = :white,   # simulated currents: empty circles
+        strokecolor = CYCLES_LINE.color, strokewidth = 1.5)
+    ylims!(ax_cyc, c.ylo, c.yhi)
+    ylims!(ax_re, low = -0.11)                                          # top panel: lower y limit fixed, upper automatic
+
+    linkxaxes!(ax_re, ax_cyc)                                           # shared current axis
+    hidexdecorations!(ax_re; grid = false, minorgrid = false, ticks = false, minorticks = false)
+    xlims!(ax_cyc, I_LIMS...)
+    rowgap!(fig.layout, 5)                                              # panels (almost) touch
+    yspace = maximum(tight_yticklabel_spacing!, (ax_re, ax_cyc))       # same left margin → y labels aligned
+    ax_re.yticklabelspace = yspace; ax_cyc.yticklabelspace = yspace
+
+    axislegend(ax_re; position = :rt, labelsize = 16,
+        framevisible = false, backgroundcolor = :transparent,
+        patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
+    SHOW_DIR_LABEL && text!(ax_cyc, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
+        font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
+    SHOW_FIGS && display(fig)
+
+    outdir = joinpath(PLOT_DIR, d)
+    mkpath(outdir)
+    for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+        save(joinpath(outdir, "$(d)_relerr_cycles.$(ext)"), fig)
+        println("saved ", joinpath(outdir, "$(d)_relerr_cycles.$(ext)"))
+    end
+end
+
+## ---- [10] summary_all: all directories + CQD with the median fit values (vs SG current) ----
 # one colour (viridis, without its pale-yellow end) and one marker shape per directory
 n_dirs     = length(directories)
 colors_dir = [get(cgrad(:viridis), t) for t in range(0.0, 0.85; length = max(n_dirs, 2))]
@@ -510,7 +738,7 @@ for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
     println("saved ", joinpath(PLOT_DIR, "summary_all.$(ext)"))
 end
 
-## ---- summary_points_mean (mean ± std) and summary_points_median (median ± NMAD) of the points ----
+## ---- [11] summary_points_mean (mean ± std) and summary_points_median (median ± NMAD) of the points ----
 # The directories are measured at almost, but not exactly, the same currents, so the points
 # of all directories are sorted by current and grouped: a new group starts when the current
 # is more than GROUP_TOL above the first current of the current group.
@@ -576,7 +804,7 @@ for (z_c, z_s, lbl, fname) in ((z_mean,   z_std,  "mean ± std over $(n_dirs) di
     end
 end
 
-## ---- summary_stacked_fitmedian / _fitmean: one panel per directory in a single column ----
+## ---- [12] summary_stacked_fitmedian / _fitmean: one panel per directory in a single column ----
 # Shared current axis (tick labels only on the bottom panel), same y range in every
 # panel, each panel 3:1 (width:height). Two figures, made by the same loop:
 #   summary_stacked_fitmedian   CQD curve with the MEDIAN fit parameters (global/median/cqd)
@@ -642,5 +870,5 @@ for (stat, fname) in (("median", "summary_stacked_fitmedian"),
     end
 end
 
-##
+## ---- end: close the export file ----
 close(f)
