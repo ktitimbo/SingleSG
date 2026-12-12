@@ -60,6 +60,7 @@ using LaTeXStrings, Printf, PrettyTables
 using MathTeXEngine
 
 SAVE_FIG        = true
+SHOW_FIGS       = isinteractive()         # display the figures in the REPL; only save them when run as `julia script.jl`
 FIG_EXTS        = ("png", "pdf", "svg")   # every figure is written in all of these
 FIG_PX_PER_UNIT = 3                # raster resolution; ignored for pdf/svg
 
@@ -94,6 +95,8 @@ KI_FIT     = 1.73e-6                    # ← optional hand-set kᵢ; leave unse
                                           #   fit/cqd/ki of the latest fit archive of the data set
 
 const RUN_STAMP = Dates.format(T_START, "yyyymmddTHHMMSSsss")   # REVIEW: const + timestamp → not re-includable
+# Every figure is written as OUTDIR/SG_<experiment_dir>_<name>.<ext>: the names in the section
+# headers below are <name> (a leading "SG_" is not repeated), see `figure_filename`.
 const OUTDIR    = joinpath(STUDIES_DIR, "FINAL_IMAGES_"* DATASET_YEAR  * "_" * RUN_STAMP)
 isdir(OUTDIR) || mkpath(OUTDIR)
 @info "Created output directory" OUTDIR
@@ -111,7 +114,8 @@ isdir(OUTDIR) || mkpath(OUTDIR)
 #                     by §6 and §7
 #                     (its `fit/cqd/ki` is the kᵢ used by §4–§5, unless KI_FIT is set by hand above)
 #   cqd_dir         : CQD simulation; `cqd_profiles` lists its kᵢ grid and the per-kᵢ screen files
-#   image_current_A : coil current of the §3 image panel (the closest measured current is used)
+#   image_current_A : coil currents [A] of the §3 image panels, one figure set per entry; every
+#                     measured setting matching an entry is plotted (see `current_indices`)
 const DATASETS = Dict(
     "2025" => (
         Y_FURNACETOSLIT = 224.0e-3,       # Furnace → slit                      [m]
@@ -125,18 +129,18 @@ const DATASETS = Dict(
         fit_prefix      = "FIT2025_ki_scale_",
         cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2025_SETUP", "CQD_T205_7M"),
         cqd_profiles    = "cqd_7M_up_profiles.jld2",
-        image_current_A = 0.5,
+        image_current_A = [0.0, 0.5, 1.0],
     ),
     "2026" => (
         Y_FURNACETOSLIT = 541.75e-3,
         Y_SGTOSCREEN    = 395.25e-3,
         Y_SGTOAPERTURE  = 1.0e-3,
         calibration     = :calibration,
-        experiment_dir  = "20261118",
+        experiment_dir  = "20261112",
         fit_prefix      = "FIT2026_ki_scale_",
         cqd_dir         = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP", "CQD_T205_8M_Bexp"),
         cqd_profiles    = "cqd_8M_up_profiles.jld2",
-        image_current_A = 0.5,
+        image_current_A = [0.0, 0.5, 1.0],
     ),
 )
 const DATASET = get(ENV, "SG_DATASET", DATASET_YEAR)
@@ -439,11 +443,22 @@ function stamp_figure!(path, name)
 end
 
 """
+    figure_filename(name) -> String
+
+File name (without extension) of figure `name`: `SG_<experiment_dir>_<rest>`, where `rest` is
+`name` without a leading `SG_`, so every file of a run says which experiment it shows.
+E.g. with experiment_dir = "20261112": "SG_img_f1_02" → "SG_20261112_img_f1_02",
+"zF1_vs_gradient" → "SG_20261112_zF1_vs_gradient".
+"""
+figure_filename(name::AbstractString) = "SG_$(DS.experiment_dir)_" * chopprefix(name, "SG_")
+
+"""
     savefig(fig, name; px_per_unit = FIG_PX_PER_UNIT, exts = FIG_EXTS)
- 
-Write `fig` to `OUTDIR/name.<ext>` for every extension in `exts`. No-op when `SAVE_FIG == false`.
-Each file is stamped with `figure_metadata(name)` (PNG iTXt / PDF info / SVG <desc>).
- 
+
+Write `fig` to `OUTDIR/<figure_filename(name)>.<ext>` for every extension in `exts`. No-op when
+`SAVE_FIG == false`. Each file is stamped with `figure_metadata` of its file name (PNG iTXt /
+PDF info / SVG <desc>).
+
 `px_per_unit` only affects raster formats; vector formats use `pt_per_unit` (CairoMakie default
 1), so for PDF/SVG the figure's `size` is its size in points. Pass `exts` explicitly to skip a
 format for one figure — e.g. `exts = ("png", "pdf")` for the §3 heatmaps, whose SVG would embed a
@@ -451,10 +466,11 @@ multi-megabyte raster for no gain.
 """
 function savefig(fig, name::AbstractString; px_per_unit = FIG_PX_PER_UNIT, exts = FIG_EXTS)
     SAVE_FIG || return nothing
+    file = figure_filename(name)
     for ext in exts
-        path = joinpath(OUTDIR, "$name.$ext")
+        path = joinpath(OUTDIR, "$file.$ext")
         save(path, fig; px_per_unit)
-        stamp_figure!(path, name)                # embed run metadata (see above)
+        stamp_figure!(path, file)                # embed run metadata (see above)
     end
     return nothing
 end
@@ -653,7 +669,8 @@ set_theme!(PUB_THEME)
 """
     write_manifest(; extras...)
  
-Write `OUTDIR/MANIFEST.txt` recording what produced this set of figures: run stamp, host, Julia
+Write `OUTDIR/SG_<experiment_dir>_MANIFEST.txt` (named by `figure_filename`, like the figures)
+recording what produced this set of figures: run stamp, host, Julia
 version, the input archives, the environment status, and any `extras` passed as keywords
 (selected indices, fitted parameters, …).
  
@@ -662,7 +679,8 @@ it, "which simulation produced Figure 5?" is answerable months later from the ou
 alone.
 """
 function write_manifest(; extras...)
-    open(joinpath(OUTDIR, "MANIFEST.txt"), "w") do io
+    name = figure_filename("MANIFEST") * ".txt"
+    open(joinpath(OUTDIR, name), "w") do io
         println(io, "Figure set : ", basename(OUTDIR))
         println(io, "Run stamp  : ", RUN_STAMP)
         println(io, "Finished   : ", Dates.now())
@@ -687,7 +705,7 @@ function write_manifest(; extras...)
             println(io)
         end
         println(io, "FIGURES")
-        for f in sort(filter(!=("MANIFEST.txt"), readdir(OUTDIR)))
+        for f in sort(filter(!=(name), readdir(OUTDIR)))
             println(io, "  ", f)
         end
         println(io)
@@ -698,7 +716,7 @@ function write_manifest(; extras...)
             println(io, "  (Pkg.status unavailable: ", err, ")")
         end
     end
-    @info "Manifest written" file = joinpath(OUTDIR, "MANIFEST.txt")
+    @info "Manifest written" file = joinpath(OUTDIR, name)
     return nothing
 end
 
@@ -742,7 +760,7 @@ let
         color = :white, strokecolor = :black, strokewidth = 1.5)
  
     resize_to_layout!(fig)
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "SG_geometry"; px_per_unit = FIG_PX_PER_UNIT)
 end
  
@@ -825,15 +843,18 @@ let
     end
     ax_top.xticks = (tick_I, tick_labels)
  
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "SG_mm_effective")
 end
  
 
 ##################################################################################################
 ## §3  EXPERIMENTAL PATTERN: F=1 / F=2 IMAGES WITH PROFILES
-##      →  SG_img_f1, SG_img_f2                  (image vertical, profile on the left + colorbar)
-##      →  SG_img_profile_f1, SG_img_profile_f2  (image horizontal, profile on top)
+##      →  SG_img_f1_NN, SG_img_f2_NN                  (image vertical, profile on the left + colorbar)
+##      →  SG_img_profile_f1_NN, SG_img_profile_f2_NN  (image horizontal, profile on top)
+##      →  SG_img_ftotal_NN                            (F1 + F2, background-subtracted, no axes)
+##      NN = position of the current in DS.image_current_A (01, 02, …), with a, b, c, … appended
+##      when that current was measured more than once (see IMAGE_SELECTION)
 ##################################################################################################
 # The processed images are stored binned 4× along x (the non-dispersive direction); z (the
 # Stern–Gerlach dispersive direction) is unbinned. Rather than rescale the data, the tick labels
@@ -1053,7 +1074,8 @@ data and keeps its own intensity scale.
  
 # Keyword arguments
 - `colormap`: colour map applied to the normalised image.
-- `figsize`: figure size in points.
+- `figsize`: figure size in points used to lay the panels out; the returned figure keeps the
+  width but its height is trimmed to the panels (no empty bands above or below).
 - `save_name`: base filename, used by the caller when saving.
 - `profile_label`: y-axis label of the profile panel.
 - `aspect`: width:height of the heatmap panel (4.75 ≈ the frame's z:x ratio once the 4× x
@@ -1062,16 +1084,18 @@ data and keeps its own intensity scale.
 - `y_scale`: x-axis binning factor of the stored images; tick labels on the binned axis are
   multiplied by it so they read as unbinned camera pixels. Pass `nothing` to label raw indices.
 - `x_tick_step`: spacing of the shared z ticks, in stored pixels. Pass `nothing` for automatic.
+  Both panels draw 3 minor ticks between consecutive z ticks.
 """
 function plot_image_with_z_profile(data;
         colormap      = :viridis,
         figsize       = (800, 450),
         profile_label = L"Intensity ($\mathrm{a.u.}$)",
         aspect        = 4.75,
-        label_size      = 18,
-        ticklabel_size  = 14,
+        label_size      = 20,
+        ticklabel_size  = 16,
         y_scale         = 4, # binning
         x_tick_step     = 400,
+        heatmap_raster  = 4, # px per figure unit of the heatmap bitmap in PDF/SVG; `nothing` = vector cells
 )
     fig = Figure(; size=figsize, backgroundcolor=:white)
  
@@ -1116,6 +1140,8 @@ function plot_image_with_z_profile(data;
         xticksvisible  = true,
         xtickalign     = 0.5,      # ticks centred on the spine, pointing both ways
         xticks         = _xticks,  # same z ticks as the image below
+        xminorticksvisible = true,
+        xminorticks    = IntervalsBetween(4),   # 3 minor ticks between majors
         ytickformat    = _latexfmt,
     )
  
@@ -1135,11 +1161,19 @@ function plot_image_with_z_profile(data;
         yautolimitmargin = (0, 0),
         xtickalign     = 0.5,
         xticks         = _xticks,
+        xminorticksvisible = true,
+        xminorticks    = IntervalsBetween(4),   # 3 minor ticks between majors
         xtickformat    = _latexfmt,
         ytickformat    = _yfmt,    # ×y_scale → unbinned camera pixels
     )
  
     colorrange    = extrema(filter(isfinite, data_norm))
+    # In PDF/SVG, CairoMakie otherwise writes one vector rectangle per cell (~1.4 M here:
+    # ~9 MB PDF, ~300 MB SVG). `rasterize = k` draws only the heatmap as a bitmap with k px per
+    # figure unit; axes, tick labels and the profile above stay vector. The heatmap axis is
+    # ~710 × 150 units, so k = 4 gives ~2840 × 600 px: at least one bitmap pixel per camera
+    # column (2560) and per binned row (540), ~900 dpi when the panel is printed 90 mm wide.
+    # k = 3 gives ~680 dpi and a ~45 % smaller file. PNG output is unaffected.
     hm = heatmap!(
         ax_heatmap,
         x,
@@ -1147,8 +1181,9 @@ function plot_image_with_z_profile(data;
         data_norm;
         colormap=colormap,
         colorrange=colorrange,
+        rasterize=something(heatmap_raster, false),
     )
- 
+
     lines!(
         ax_top,
         x,
@@ -1174,41 +1209,90 @@ function plot_image_with_z_profile(data;
  
     rowsize!(layout, 1, Relative(0.35))        # profile height, fraction of the figure
     rowsize!(layout, 2, Aspect(1, 1/aspect))   # image row keeps the panel's z:x shape
- 
+
     rowgap!(layout, 1, 12)
- 
+
+    # The aspect-locked image row and the profile row together are shorter than `figsize`, so the
+    # layout leaves white bands above and below them. Freeze the panel width and profile height
+    # the layout found at this width (the image row is set from the width and `aspect`, not read
+    # back, since viewports are rounded to whole points), then shrink the canvas to fit: panels
+    # and figure width stay the same, only the empty margins go.
+    w_panel = ax_heatmap.scene.viewport[].widths[1]
+    colsize!(layout, 1, Fixed(w_panel))
+    rowsize!(layout, 1, Fixed(ax_top.scene.viewport[].widths[2]))
+    rowsize!(layout, 2, Fixed(w_panel / aspect))
+    resize_to_layout!(fig)
+
     return fig
 end
 
 
 
 exp_data = load_experiment(EXPERIMENT_FILE)
-# Coil-current index shown in the manuscript figure, chosen by current (DS.image_current_A) so it
-# is the same setting in every experiment file; top-level so §8 can record it.
-NI_IDX = argmin(abs.(exp_data[:Currents] .- DS.image_current_A))
-@info "Image current" target_A = DS.image_current_A NI_IDX I_A = exp_data[:Currents][NI_IDX]
+
+"""
+    current_indices(currents, I_target; rtol = 5e-3, atol = 1e-4) -> Vector{Int}
+
+Indices of every measured setting in `currents` [A] that matches `I_target` [A], i.e. lies within
+`max(atol, rtol*|I_target|)` of it. A run can record the same nominal current several times
+(e.g. 0 A three times, or 1 A as 1.00042, 0.99976, 0.99915), and all of them are returned. The
+relative tolerance (0.5 %) is far below the spacing between neighbouring settings (≥ 5 % in the
+2026 scan); the absolute floor separates 0 A from the smallest non-zero settings (~0.5 mA).
+
+If nothing matches, the single closest setting is returned with a warning.
+"""
+function current_indices(currents, I_target; rtol = 5e-3, atol = 1e-4)
+    tol = max(atol, rtol * abs(I_target))
+    idx = findall(I -> abs(I - I_target) <= tol, currents)
+    if isempty(idx)
+        j = argmin(abs.(currents .- I_target))
+        @warn "No measured current within tolerance; using the closest" I_target tol I_closest = currents[j]
+        idx = [j]
+    end
+    return idx
+end
+
+# Measured settings shown in §3, chosen by current (DS.image_current_A) so they are the same
+# settings in every experiment file. One (file suffix, current index) pair per figure set: the
+# suffix is the entry's position in DS.image_current_A, zero-padded to two digits, followed by a
+# letter when that current was measured more than once. E.g. [0.0, 0.5] with 0 A recorded three
+# times → "01a", "01b", "01c", "02". Top-level so §8 can record it.
+IMAGE_SELECTION = let sel = Tuple{String,Int}[]
+    for (i, I_target) in enumerate(DS.image_current_A)
+        idx = current_indices(exp_data[:Currents], I_target)
+        for (k, j) in enumerate(idx)
+            push!(sel, (lpad(i, 2, '0') * (length(idx) > 1 ? string('a' + k - 1) : ""), j))
+        end
+    end
+    sel
+end
+@info "Image currents" target_A = DS.image_current_A selection = [(sfx, j, exp_data[:Currents][j]) for (sfx, j) in IMAGE_SELECTION]
 
 let
-    I_sel  = exp_data[:Currents][NI_IDX]
-    @info "Experimental pattern" NI_IDX I0_A = I_sel Bz_mT = 1e3 * exp_data[:BzTesla][NI_IDX]
- 
-    F1_mean = mean_image(exp_data[:F1ProcessedImages], NI_IDX)
-    F2_mean = mean_image(exp_data[:F2ProcessedImages], NI_IDX)
-    @info "Image ranges" F1 = extrema(filter(isfinite, F1_mean)) F2 = extrema(filter(isfinite, F2_mean))
- 
-    for (img, tag) in ((F1_mean, "f1"), (F2_mean, "f2"))
-        fig = plot_heatmap_with_profile(img)
-        display(fig)
-        savefig(fig, "SG_img_$tag")
- 
-        # 2026 data set: mirrored left–right (reversed along z) relative to the 2025 orientation
-        img_zx = DATASET == "2026" ? reverse(permutedims(img); dims = 1) : permutedims(img)
-        fig = plot_image_with_z_profile(img_zx)
-        display(fig)
-        savefig(fig, "SG_img_profile_$tag")
+    for (sfx, ni) in IMAGE_SELECTION
+        I_sel = exp_data[:Currents][ni]
+        @info "Experimental pattern" sfx ni I0_A = I_sel Bz_mT = 1e3 * exp_data[:BzTesla][ni]
+
+        F1_mean = mean_image(exp_data[:F1ProcessedImages], ni)
+        F2_mean = mean_image(exp_data[:F2ProcessedImages], ni)
+        @info "Image ranges" sfx F1 = extrema(filter(isfinite, F1_mean)) F2 = extrema(filter(isfinite, F2_mean))
+
+        for (img, tag) in ((F1_mean, "f1"), (F2_mean, "f2"))
+            fig = plot_heatmap_with_profile(img)
+            SHOW_FIGS && display(fig)
+            savefig(fig, "SG_img_$(tag)_$sfx")
+
+            # 2026 data set: mirrored left–right (reversed along z) relative to the 2025 orientation
+            img_zx = DATASET == "2026" ? reverse(permutedims(img); dims = 1) : permutedims(img)
+            fig = plot_image_with_z_profile(img_zx)
+            SHOW_FIGS && display(fig)
+            savefig(fig, "SG_img_profile_$(tag)_$sfx")
+        end
     end
 end
  
+
+
 
 """
     signal_window(F; frac = 0.2, pad = 40) -> (xr, zr)
@@ -1227,42 +1311,43 @@ function signal_window(F; frac = 0.2, pad = 40)
 end
 
 let
-    F1_mean = mean_image(exp_data[:F1ProcessedImages], NI_IDX)
-    F2_mean = mean_image(exp_data[:F2ProcessedImages], NI_IDX)
-    F_total = F1_mean .+ F2_mean
+    for (sfx, ni) in IMAGE_SELECTION
+        F1_mean = mean_image(exp_data[:F1ProcessedImages], ni)
+        F2_mean = mean_image(exp_data[:F2ProcessedImages], ni)
+        F_total = F1_mean .+ F2_mean
 
-    # 1. Background: per-z median over a signal-free x band (right side of the image).
-    #    Per-row handles any vertical gradient; median ignores stray hot/cold pixels.
-    bg_cols = 350:size(F_total, 1)
-    bg      = [median(filter(isfinite, @view F_total[bg_cols, j])) for j in axes(F_total, 2)]
-    F_sub   = F_total .- bg'                    # bg' is 1×nz, broadcasts over x
+        # 1. Background: per-z median over a signal-free x band (right side of the image).
+        #    Per-row handles any vertical gradient; median ignores stray hot/cold pixels.
+        bg_cols = 350:size(F_total, 1)
+        bg      = [median(filter(isfinite, @view F_total[bg_cols, j])) for j in axes(F_total, 2)]
+        F_sub   = F_total .- bg'                    # bg' is 1×nz, broadcasts over x
 
-    # 2. Window centred on the signal, and a robust colour range from that window only.
-    xr, zr = signal_window(F_sub)
-    vals   = filter(isfinite, @view F_sub[xr, zr])
-    lo, hi = quantile(vals, (0.010, 0.9999))
-    @info "Scale" window = (xr, zr) raw = extrema(vals) shown = (lo, hi)
+        # 2. Window centred on the signal, and a robust colour range from that window only.
+        xr, zr = signal_window(F_sub)
+        vals   = filter(isfinite, @view F_sub[xr, zr])
+        lo, hi = quantile(vals, (0.010, 0.9999))
+        I_sel  = exp_data[:Currents][ni]
+        @info "Scale" sfx ni I0_A = I_sel window = (xr, zr) raw = extrema(vals) shown = (lo, hi)
 
-    I_sel = exp_data[:Currents][NI_IDX]
+        fig = Figure(size = (600, 550))
+        ax  = Axis(fig[1, 1];
+            xlabel = L"x", ylabel = L"z",
+            # title  = L"Signal   ($I = %$(round(I_sel, digits = 4)) \mathrm{A}$)"
+            )
 
-    fig = Figure(size = (600, 550))
-    ax  = Axis(fig[1, 1];
-        xlabel = L"x", ylabel = L"z",
-        # title  = L"Signal   ($I = %$(round(I_sel, digits = 4)) \mathrm{A}$)"
-        )
+        hm = heatmap!(ax, F_sub; colormap = :viridis, colorrange = (lo, hi),
+                      lowclip = :black, highclip = :white, nan_color = :transparent)
+        limits!(ax, first(xr), last(xr), first(zr), last(zr))
+        hidedecorations!(ax)
 
-    hm = heatmap!(ax, F_sub; colormap = :viridis, colorrange = (lo, hi),
-                  lowclip = :black, highclip = :white, nan_color = :transparent)
-    limits!(ax, first(xr), last(xr), first(zr), last(zr))
-    hidedecorations!(ax)
+        # Colorbar(fig[1, 2], hm)
 
-    # Colorbar(fig[1, 2], hm)
+        colsize!(fig.layout, 1, Aspect(1, 0.75))    # keeps the colorbar next to the axis
+        resize_to_layout!(fig)
 
-    colsize!(fig.layout, 1, Aspect(1, 0.75))    # keeps the colorbar next to the axis
-    resize_to_layout!(fig)
-
-    display(fig)
-    savefig(fig, "SG_img_ftotal")
+        SHOW_FIGS && display(fig)
+        savefig(fig, "SG_img_ftotal_$sfx")
+    end
 end
 ##################################################################################################
 ## §4  COIL CURRENTS AND CQD INDUCTION-TERM RUN (shared by §5 and §6)
@@ -1381,7 +1466,7 @@ cqd_times = let
         logx(-3:0)..., logy(decade_ticks(τc_ms))...)
     lines!(ax, Ic, τc_ms; color = COL_TAU, linewidth = LW)
     limits!(ax, XLIM, padded(τc_ms))
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "collapse_time")
 
     # ── time of flight ──────────────────────────────────────────────────────────────────
@@ -1393,7 +1478,7 @@ cqd_times = let
         strokecolor = COL_TOF, strokewidth = 1, markersize = 6, label = "Mean")
     xlims!(ax, XLIM_M...)
     axislegend(ax; position = :lb)
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "time_flight")
 
     # ── both on one axis (display only) ─────────────────────────────────────────────────
@@ -1405,7 +1490,7 @@ cqd_times = let
     lines!(ax, Ic, τc_us; color = COL_TAU, linewidth = LW, label = L"Collapse time $\tau_{c}$")
     limits!(ax, XLIM, padded(tof .- spr, τc_us))
     axislegend(ax; position = :lb)
-    display(fig)
+    SHOW_FIGS && display(fig)
 
     # ── number of collapse cycles Δt_SG / τ_c ───────────────────────────────────────────
     I_MIN    = 20e-3                                         # x range of this panel: 20 mA – 1 A
@@ -1422,7 +1507,7 @@ cqd_times = let
     hlines!(ax, 1; color = :black, linestyle = :dash, linewidth = 1.5)   # one collapse per transit
     lines!(ax, Ic, n_collapses; color = COL_N, linewidth = LW)
     limits!(ax, (I_MIN, XLIM[2]), (ylo, yhi))
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "collapse_cycles")
 
     (; collapse_time, travel_times, travel_std, travel_err, n_collapses)
@@ -1531,7 +1616,7 @@ let
     scatterlines!(ax, stats.I, stats.relErr_QM;  color = COLOR_QM,  markersize = 8, label = LABEL_QM)
     scatterlines!(ax, stats.I, stats.relErr_CQD; color = COLOR_CQD, markersize = 8, label = LABEL_CQD)
     axislegend(ax; position = :rt)
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "relerr_vs_current")
 end
 
@@ -1552,7 +1637,7 @@ let
     scatterlines!(ax, stats.I, stats.pull_QM;  color = COLOR_QM,  markersize = 8, label = LABEL_QM)
     scatterlines!(ax, stats.I, stats.pull_CQD; color = COLOR_CQD, markersize = 8, label = LABEL_CQD)
     axislegend(ax; position = :lt)
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "pull_vs_current")
 end
 
@@ -1595,7 +1680,7 @@ let
     scatterlines!(ax, dτ, eQM;  color = COLOR_QM,  markersize = 8, label = LABEL_QM)
     scatterlines!(ax, dτ, eCQD; color = COLOR_CQD, markersize = 8, label = LABEL_CQD)
     axislegend(ax; position = :rt)
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "relerr_vs_collapsecycles")
 
     # Normalized residual vs collapse cycles
@@ -1612,7 +1697,7 @@ let
     scatterlines!(ax, dτ, pQM;  color = COLOR_QM,  markersize = 8, label = LABEL_QM)
     scatterlines!(ax, dτ, pCQD; color = COLOR_CQD, markersize = 8, label = LABEL_CQD)
     axislegend(ax; position = :lt)
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "pull_vs_collapsecycles")
 end
 
@@ -1803,7 +1888,7 @@ let
     fig = plot_splitting(experiment.I, experiment.Ierr, experiment.z, experiment.zerr,
                          model.I, model.cqd, model.qm;
                          xlabel = "SG current (A)")
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "zF1_vs_current")
 end
  
@@ -1812,7 +1897,7 @@ let
     fig = plot_splitting(experiment.G, experiment.Gerr, experiment.z, experiment.zerr,
                          model.G, model.cqd, model.qm;
                          xlabel = "SG magnetic field gradient (T/m)")
-    display(fig)
+    SHOW_FIGS && display(fig)
     savefig(fig, "zF1_vs_gradient")
 end
 
@@ -1827,7 +1912,8 @@ let
     extras[:dataset] = DATASET
     @isdefined(KI_FIT_SOURCE) && (extras[:ki_fit] = KI_FIT; extras[:ki_fit_source] = KI_FIT_SOURCE)
     @isdefined(cqd_run) && (extras[:ki_sim]  = cqd_run.ki_sim; extras[:ki_index] = cqd_run.j)
-    @isdefined(NI_IDX)  && (extras[:image_current_index] = NI_IDX)
+    @isdefined(IMAGE_SELECTION) && (extras[:image_current_index] =
+        join(["$sfx → $ni ($(exp_data[:Currents][ni]) A)" for (sfx, ni) in IMAGE_SELECTION], ", "))
     @isdefined(T_K)     && (extras[:furnace_K] = T_K)
     write_manifest(; extras...)
 end
