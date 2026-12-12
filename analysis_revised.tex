@@ -1,0 +1,175 @@
+\section{Data analysis}\label{sec:analysis}
+
+The analysis converts each set of fluorescence images into the displacements of the branches as a function of the Stern--Gerlach current $I_{\mathrm{SG}}$, and applies the same position estimator to the simulated profiles, so that measurement and models are compared through the same observable.
+We first correct the images and reduce them to one-dimensional profiles along the deflection axis $z$.
+From the zero-current profiles we then determine the instrumental broadening that the trajectory model does not contain, and include it in the simulated profiles.
+Next, we extract the branch positions from the measured and simulated profiles without assuming a lineshape, estimate their uncertainties, and refer them to the position of the undeflected beam.
+Finally, we fix an overall scale factor with the high-current data, fit to all currents a small offset left by the imperfect degaussing of the magnet, and compare the calibrated simulations with the measured displacements.
+
+Each fluorescence image shows the atoms of a single hyperfine manifold; it is first corrected in two dimensions and only then reduced to a one-dimensional profile along $z$. Typical images and profiles are shown in Fig.~\ref{fig:experimental_images}.
+The manifold is selected by tuning the probe laser to resonance with the \textbf{[D1/D2]} line from either the $F=1$ or the $F=2$ ground-state hyperfine level.
+These two transitions are separated by the ground-state hyperfine splitting, \SI{461.7}{\mega\hertz} for $^{39}$K, which is much larger than the natural linewidth, so each setting addresses only one manifold.
+% [R17] Fill in the line (and its term symbols, if not given in the experimental section) and the detuning below.
+From each on-resonant image we subtract an off-resonant image, recorded under the same conditions with the laser detuned by \textbf{[XX]}~\si{\mega\hertz}, far from both the $F=1$ and the $F=2$ transitions.
+The off-resonant image contains no fluorescence from the beam but the same camera offset and stray laser light, so the difference retains only the resonant fluorescence.
+A flat-field correction, recorded with uniform white-light illumination through the imaging optics, then removes variations in pixel sensitivity and vignetting.
+% [R3] The flat field does not correct the intensity profile of the probe beam along z.
+This order is required: the flat-field correction divides each pixel by its own sensitivity, so it must act on the offset-free signal and cannot be applied after averaging over pixels.
+Only then are the images reduced to profiles along $z$, by averaging over all pixels in $x$.
+% [R1] State the x-range and show that z_pm does not vary across it.
+Background potassium in the chamber also fluoresces on resonance, so it survives the subtraction and leaves a baseline in the profiles.
+We do not subtract this baseline at this stage, because a constant offset does not change the position of a maximum.
+% [R2] The baseline is fitted below with a fifth-degree polynomial, so it is not constant.
+Along $z$, adjacent pixels are averaged in bins of $n_{z}$ pixels; this reduces pixel-to-pixel noise at the cost of a spatial resolution of $n_{z} d_{\mathrm{pix}}$, where $d_{\mathrm{pix}} = \SI{6.5}{\micro\metre}$ is the nominal pixel size in the object plane.
+% [R4] s (below) absorbs a magnification error; still state how d_pix was calibrated, so that s - 1 can be judged.
+We use $n_{z} = 2$ (\SI{13}{\micro\metre}), well below the width of the peaks; without binning ($n_{z} = 1$), the peak positions change by less than their statistical uncertainty $\sigma_{\mathrm{stat}}$, the standard error over the $N_{\mathrm{img}} = 10$ images defined below.
+
+\begin{figure}[ht!]
+    \centering
+    % One PDF with the four panels and their labels, built from figures/SG_img_profile_grid.tex
+    % (183 mm wide, Nature two-column width; output in figures/build/).
+    \includegraphics[width=\linewidth]{figures/SG_img_profile_grid.pdf}
+    \caption{%
+    \textbf{Fluorescence images and transverse profiles of the $F=1$ and $F=2$ signals.}
+    \textbf{a},\,\textbf{c}, $F=1$; \textbf{b},\,\textbf{d}, $F=2$.
+    \textbf{a},\,\textbf{b}, $I_{\mathrm{SG}} = 0$; \textbf{c},\,\textbf{d}, $I_{\mathrm{SG}} = \SI{500}{\milli\ampere}$; all four were recorded in the same run.
+    In each panel, the lower part shows the background-subtracted and flat-field-corrected fluorescence image, averaged over $N_{\mathrm{img}} = 10$ exposures and shown in camera pixel coordinates ($d_{\mathrm{pix}} = \SI{6.5}{\micro\metre}$ per pixel in the object plane), on a linear colour scale in arbitrary units.
+    The upper part shows the profile along $z$, obtained by averaging the image over all pixels in $x$, on the same horizontal axis.
+    In \textbf{a} and \textbf{b}, the atoms are not deflected: both manifolds show a single peak at the same position, to within one pixel, and these profiles define the reference position $z_{0}$ and the broadening kernel $\mathcal{H}$.
+    Weak, broad wings extend a few millimetres on either side of the peak.
+    In \textbf{c}, the $F=1$ profile shows a single peak at $z_{-}$, from the $m_J = -1/2$ branch.
+    In \textbf{d}, the $F=2$ profile shows a dominant peak at $z_{+}$, from the $m_J = +1/2$ branch ($m_F = 2, 1, 0, -1$), and a weaker peak at $z_{-}$, from $F=2$, $m_F = -2$.
+    The extended tails, towards larger $z$ for $F=1$ and towards smaller $z$ for $F=2$, arise from slow atoms, which are deflected further.%
+    }
+    \label{fig:experimental_images}
+\end{figure}
+
+The measured and simulated profiles cannot be compared directly, because the simulations do not include the broadening from sources outside the trajectory model: the point-spread function (PSF) of the imaging system, deviations of the apertures from their nominal size and alignment, and vibrations during the exposures.
+% [R9] Estimate each contribution to sigma_b.
+This affects the positions as well as the widths, because the maximum of an asymmetric peak moves when the peak is broadened.
+We describe their combined effect by a kernel $\mathcal{H}(z)$, with which the simulated profiles are convolved, and determine $\mathcal{H}$ from the zero-current data.
+At $I_{\mathrm{SG}} = 0$ the atoms are not deflected, so the simulated profile $\mathcal{P}_{0}(z)$ depends only on the beam geometry and is the same for both models (Section~\ref{sec:theory}).
+Apart from amplitude and baseline, the difference between $\mathcal{P}_{0}$ and the measured zero-current profile can therefore be attributed to $\mathcal{H}$ without reference to either model.
+
+To isolate the kernel, we first remove the amplitude and the baseline from each measured zero-current $F=1$ profile $\mathcal{F}_{\mathrm{exp}}(z)$ by fitting it with
+\begin{equation}
+    \mathcal{F}_{\mathrm{fit}}(z) = A \left(\mathcal{P}_{0} * g_{w}\right)(z) + \mathcal{Q}(z),
+    \qquad
+    \mathcal{Q}(z) = \sum_{k=0}^{5} c_{k} \left(z - z_{0}\right)^{k},
+    \label{eq:zero-current-fit}
+\end{equation}
+where $*$ denotes convolution, $g_{w}$ is a normalized Gaussian of standard deviation $w$, $\mathcal{P}_{0}$ is centered at the reference position $z_{0}$ of the undeflected beam [Eq.~\eqref{eq:z0} below], and the amplitude $A$, the width $w$ and the coefficients $c_{k}$ of the baseline $\mathcal{Q}(z)$ are free parameters.
+A fifth-degree baseline is needed, because a third-degree baseline leaves residuals about twice as large in the wings of the profile.
+% [R10] State the fit window; check sigma_b for degrees 4-7; is the center of P_0 fixed at z_0 or fitted?
+The Gaussian $g_{w}$ serves only to determine $A$ and $\mathcal{Q}(z)$, from which we form the normalized, baseline-subtracted profile
+\begin{equation}
+    \bar{\mathcal{F}}_{\mathrm{exp}}(z) = \frac{\mathcal{F}_{\mathrm{exp}}(z) - \mathcal{Q}(z)}{A} \simeq \left(\mathcal{P}_{0} * \mathcal{H}\right)(z).
+    \label{eq:deconvolution}
+\end{equation}
+
+In the second step, the kernel is obtained from Eq.~\eqref{eq:deconvolution} without prescribing its shape, by regularized deconvolution that constrains $\mathcal{H}$ to be non-negative, normalized and smooth.
+% [R10] Name the regularization and how its strength is chosen; compare sigma_b with w.
+A Gaussian fit to the resulting $\mathcal{H}$ gives the width $\sigma_{\mathrm{b}}$.
+This procedure is applied to each zero-current repetition of a run, the widths are averaged for each run, and the resulting Gaussian is used as the kernel in the simulations of that run.
+Averaged over the $N = 6$ runs, $\sigma_{\mathrm{b}} = \SI{116.7}{\micro\metre}$, with a standard deviation of \SI{1.0}{\micro\metre} between runs and of \SI{0.4}{\micro\metre} within a run; binning with $n_{z} = 1$ instead of $n_{z} = 2$ lowers it by \SI{1.1}{\micro\metre}.
+% [R11] Propagate this spread into the simulated delta z_-.
+
+Once determined, the kernel is held fixed and introduces no adjustable parameter.
+Since the zero-current $F=1$ and $F=2$ profiles coincide after normalization, the same kernel is used for both manifolds and, within a run, for all currents.
+The convolved simulated profiles are then treated in exactly the same way as the measured ones.
+
+With measured and simulated profiles at the same resolution, we extract the branch positions from both with the same estimator.
+Because slow atoms give the peaks extended tails (Fig.~\ref{fig:experimental_images}), the peaks are asymmetric, and we locate them without assuming a lineshape: each profile is interpolated with a cubic smoothing spline, and the position is taken as the local maximum of the spline.
+Fitting a symmetric lineshape, such as a Gaussian, would shift the fitted center of an asymmetric peak and could hide the branch asymmetries studied here.
+For the measurements, $z_{+}$ and $z_{-}$ are extracted from each of the ten profiles recorded per current setting and hyperfine manifold; for the simulations, they are extracted from the convolved profiles, since convolution shifts the maximum of an asymmetric peak.
+% [R11] Report the size of this shift; process the simulations with the same x-window and binning as the data.
+When the bin size $n_z$ or the smoothing parameter of the spline is varied, the extracted positions change by less than their statistical uncertainty $\sigma_{\mathrm{stat}}$ (defined below).
+% [R5] State the ranges of n_z and of the smoothing parameter that were tested, and how the smoothing parameter and the search window are chosen.
+
+The uncertainty of each measured branch position combines the scatter between repeated images with the discretization of the binned profiles.
+For each current setting, the branch position is the mean of the $N_{\mathrm{img}}=10$ positions extracted from the individual profiles, and its statistical uncertainty $\sigma_{\mathrm{stat}}$ is the standard error of this mean.
+Because the positions are extracted after binning, the length that sets the discretization error is the bin width $n_z d_{\mathrm{pix}}$; since all images share the same pixel grid, this error is not reduced by averaging.
+Treating the position error within one bin as uniformly distributed gives the standard deviation
+\begin{equation} \label{eq:pixel-uncertainty}
+    \sigma_{\mathrm{pix}} = \sqrt{\dfrac{1}{n_{z}d_{\mathrm{pix}}}\int_{-n_{z}d_{\mathrm{pix}}/2}^{n_{z}d_{\mathrm{pix}}/2} \, \zeta^2 \, \mathrm{d}\zeta } = \dfrac{n_{z} d_{\mathrm{pix}}}{2\sqrt{3}} \ ,
+\end{equation}
+which is $\sigma_{\mathrm{pix}} \approx \SI{3.8}{\micro\metre}$ for $n_z = 2$.
+This estimate is conservative, because the spline interpolation locates the maximum to better than one bin.
+Adding the two contributions in quadrature gives the uncertainty of each branch position,
+\begin{equation}
+    \sigma_z = \sqrt{\sigma_{\mathrm{stat}}^{2} + \sigma_{\mathrm{pix}}^{2}}.
+    \label{eq:position-uncertainty}
+\end{equation}
+% [R6] Not yet included: z_0 mismatch, drifts during the ten exposures, current uncertainty. Overall scale errors are absorbed by s.
+
+To remove any fixed offset of the camera frame, we measure the branch positions relative to the position of the undeflected beam.
+In camera coordinates, $z_{+}(I_{\mathrm{SG}})$ is obtained at each current from the dominant peak of the $F=2$ profile, and $z_{-}(I_{\mathrm{SG}})$ from the peak of the $F=1$ profile.
+After degaussing the magnet, the two peaks at $I_{\mathrm{SG}} = 0$ coincide to within one pixel (\SI{6.5}{\micro\metre}), and we take their mean,
+\begin{equation}
+    z_{0} = \frac{z_{+}(0) + z_{-}(0)}{2},
+    \label{eq:z0}
+\end{equation}
+as the reference position of the undeflected beam.
+The displacement of each branch is then
+\begin{equation}
+    \delta z_{\pm}(I_{\mathrm{SG}}) = z_{\pm}(I_{\mathrm{SG}}) - z_{0},
+\end{equation}
+and the uncertainty of $z_{0}$ is propagated into $\delta z_{\pm}$.
+The branch separation,
+\begin{equation}
+    \Delta z(I_{\mathrm{SG}}) = z_{-}(I_{\mathrm{SG}}) - z_{+}(I_{\mathrm{SG}}) = \delta z_{-} - \delta z_{+},
+\end{equation}
+does not depend on $z_{0}$.
+The simulated displacements $\delta z_{\pm}^{\mathrm{sim}}$ are defined in the same way, relative to the maximum of the convolved zero-current profile, so that $\delta z_{\pm}^{\mathrm{sim}}(0) = 0$ by construction.
+
+Two further choices define the quantity compared with the models: the runs are kept separate, and only the $m_J = -1/2$ branch, measured in $F=1$, is used.
+Each of the $N = 6$ runs is analysed independently, with its own reference position $z_{0}$ and broadening kernel; the runs are not averaged.
+At each current, the displacements obtained in different runs agree within their uncertainties $\sigma_z$; the largest differences between runs occur at low currents, $I_{\mathrm{SG}} \lesssim \SI{40}{\milli\ampere}$. %(SUPPLEMENTAL)
+% [R7] Give the size of these differences and their likely cause.
+In the strong-field regime, the $F=1$ profile contains only the $m_{J}=-1/2$ branch, whereas the dominant peak of the $F=2$ profile can be shifted by the overlapping $m_{F}=-2$ component, a shift that would also enter $\Delta z$ through $z_{+}$.
+We therefore compare $\delta z_{-}$ with the models.
+% [R8] Define the current range of the strong-field regime; quantify the m_F=-2 shift of z_+.
+
+The simulations use the nominal geometry of the apparatus and the nominal magnification of the imaging system, so their displacements can differ from the measured ones by an overall scale factor.
+The reason is seen most simply in the impulse approximation: an atom with magnetic-moment component $\mu_z$ that crosses an interaction region of effective length $L$ with field gradient $\partial_z B$ at speed $v$, and then drifts over a distance $D$ to the detection region, is displaced by
+\begin{equation}
+    \delta z \simeq \frac{\mu_z \, \partial_z B}{M v^{2}} \left( \frac{L^{2}}{2} + L D \right),
+    \label{eq:impulse}
+\end{equation}
+where $M$ is the atomic mass.
+% [R13] If the theory section already gives this estimate, refer to it instead of repeating it.
+In the strong-field regime, the $m_J = -1/2$ atoms carry the field-independent moment $|\mu_z| \simeq \mu_{\mathrm{B}}$, so the displacement is proportional to the gradient and to the geometric factor $L^{2}/2 + L D$.
+Deviations of $L$, $D$, the gradient calibration, the source temperature (through $v^{2}$) and the magnification from their nominal values then rescale every displacement by a common factor $s$.
+
+A second difference between simulation and measurement comes from the imperfect degaussing of the magnet.
+The simulations contain only the field produced by the current and therefore give $\delta z_{-}^{\mathrm{sim}}(0) = 0$, whereas the residual magnetization of the magnet adds a small gradient that the simulations do not include.
+We describe its effect by a constant offset $\delta z_{\mathrm{off}}$, of the order of one pixel, and compare the measured displacements with
+\begin{equation}
+    \delta z_{-}^{\mathrm{fit}}(I_{\mathrm{SG}}) = \frac{\delta z_{\mathrm{off}} + \delta z_{-}^{\mathrm{sim}}(I_{\mathrm{SG}})}{s},
+    \label{eq:final-model}
+\end{equation}
+where $\delta z_{-}^{\mathrm{sim}}$ is the displacement extracted from the convolved simulated profile of each model.
+% [R14] Because delta z_off is fitted to all currents, it absorbs any part of the data-model difference that is the same at all currents, not only the remanence.
+
+The two parameters are determined in sequence, each from the data that constrain it best.
+We first fit $s$ to the measured $\delta z_{-}$ at $I_{\mathrm{SG}} > \SI{650}{\milli\ampere}$, where the atoms are deep in the strong-field regime.
+In this range both models predict the same displacement (Section~\ref{sec:theory}), so $s$ absorbs instrumental and geometric factors independently of the model.
+% [R13] Give the field at 650 mA and compare it with the hyperfine field (~165 G for 39K); confirm that the two models agree above 650 mA.
+The high-current data are also the most precise for this purpose, because the displacements are largest there and the relative uncertainty $\sigma_z/\delta z_{-}$ is smallest; for the same reason, $\delta z_{\mathrm{off}}$ is small compared with $\delta z_{-}$ and is neglected in this step.
+% [R14] Neglecting delta z_off biases s by about delta z_off / delta z_-(650 mA). Refit s with the fitted offset (one more iteration of the two steps) and check that it changes by less than its uncertainty.
+With $s$ fixed, we then fit $\delta z_{\mathrm{off}}$ to the measured $\delta z_{-}$ at all currents.
+The offset enters every displacement in the same way, so all currents constrain it, but its relative effect is largest at low currents, where it is comparable with $\delta z_{-}$.
+% [R15] Say whether delta z_off is fitted separately for each model. Physically it is a property of the run, not of the model, so the fitted values should agree with each other and with the measured zero-current displacement delta z_-(0) = [z_-(0) - z_+(0)]/2.
+% [R16] Report s and delta z_off (per run and per model) with uncertainties; propagate the uncertainty of s into delta z_off and into a band for delta z_-^fit; compare s - 1 with the known tolerances on d_pix, L, D, gradient and temperature.
+
+Each model is thus compared with the data through the same two parameters: $s$, fixed by the high-current data, where the models agree, and $\delta z_{\mathrm{off}}$, a constant of the order of one pixel.
+Neither parameter can follow a dependence on current different from the simulated one.
+The scale factor $s$ is fixed before the low-current data are used, and $\delta z_{\mathrm{off}}$ shifts all displacements equally, so it can absorb only the part of a model--data difference that is the same at all currents.
+The test of the models therefore lies in the dependence of $\delta z_{-}$ on current below \SI{650}{\milli\ampere}, whereas the agreement above \SI{650}{\milli\ampere} is imposed by the calibration.
+% [R13] State in which current range the two models differ.
+This test rests on three assumptions.
+First, $s$ corrects errors in the magnification, the geometry and the source temperature at every current, but corrects an error in the field calibration only where the moment is field-independent; at low currents, a field error would also change the effective moment of the $F=1$ sublevels and is not absorbed by $s$.
+Second, a single constant $\delta z_{\mathrm{off}}$ describes the effect of the residual magnetization at all currents.
+% [R15] Check the residuals delta z_- - delta z_-^fit for a trend with current; repeat the degaussing, or compare ascending and descending current sequences.
+Third, the kernel contains only the broadening present at zero current, so any broadening that grows with the current is not included.
+% [R12] Test this: compare measured and simulated peak widths (or full profiles) at I_SG > 0.
