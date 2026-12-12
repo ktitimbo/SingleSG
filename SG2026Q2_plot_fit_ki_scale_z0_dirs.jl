@@ -637,12 +637,14 @@ for d in directories
         xminorticksvisible = true, yminorticksvisible = true,
         xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
         xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
-        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+        xlabelsize = 24, ylabelsize = 24, xticklabelsize = 22, yticklabelsize = 22)
     ax_re  = Axis(fig[1, 1]; axis_kw...,
         yticks = round.(-1:0.1:1; digits = 1),       # major y ticks every 0.1, every directory
         yminorticks = IntervalsBetween(5),
         xtickalign = 1, xminortickalign = 1,        # x ticks point inside: no room left for them between the panels
-        ylabel = L"Fractional deviation $\left(z_{\mathrm{model}} - z_{\mathrm{exp}}\right)/z_{\mathrm{exp}}$")
+        # ylabel = L"Fractional deviation $\left(\delta z_{-,\mathrm{model}} - \delta z_{-,\mathrm{exp}}\right)/z_{-,\mathrm{exp}}$"
+        ylabel = "Fractional deviation"
+    )
     ax_cyc = Axis(fig[2, 1]; axis_kw...,
         yscale = log10,
         yticks = (exp10.(c.decs), [p >= 0 ? string(10^p) : string(exp10(p)) for p in c.decs]),   # plain numbers: 0.1, 1, 10
