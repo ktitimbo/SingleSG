@@ -1,0 +1,87 @@
+\documentclass[border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage{tikz}
+
+% =====================================================================
+%  Fluorescence images and z profiles of the F=1 and F=2 signals,
+%  run 20261112, as one PDF with the panel labels drawn in
+%  (for journals that do not accept TikZ code in the manuscript).
+%
+%      (a) F=1, I_SG = 0         (b) F=2, I_SG = 0
+%      (c) F=1, I_SG = 500 mA    (d) F=2, I_SG = 500 mA
+%
+%  Build, from this folder:
+%      pdflatex -output-directory=build SG_img_profile_grid.tex
+%  Use the vector panels instead of the PNGs, without editing this file:
+%      pdflatex -output-directory=build "\def\imgext{pdf}\input{SG_img_profile_grid}"
+%  In the paper:
+%      \includegraphics[width=\linewidth]{figures/SG_img_profile_grid.pdf}
+%
+%  The panels are written by SG_FIGURES_MAKIE.jl, section 3
+%  (SG_img_profile_f1_NN / _f2_NN; NN = 01a for 0 A, 02 for 0.5 A).
+% =====================================================================
+
+% ---------------------------------------------------------------------
+% SETTINGS
+% ---------------------------------------------------------------------
+% Folder with the panel images, relative to this file.
+\newcommand{\imgdir}{../data_studies/FINAL_IMAGES_2026_20261211T211448924}
+
+% Panel format: pdf (vector axes, text and profiles; heatmap as a bitmap when the panels are
+% made with heatmap_raster = 4 in SG_FIGURES_MAKIE.jl, about 1.5-2 MB per panel; about 9 MB per
+% panel if the heatmap was saved as vector cells) or png (everything raster, about 1 MB per panel).
+\providecommand{\imgext}{pdf}
+
+% Width of the whole figure in print. Set it to the width the figure will have
+% in the journal, so that the label font below is its printed size.
+% Nature: 89 mm (one column), 120-136 mm (1.5 columns), 183 mm (two columns).
+\newlength{\figwidth}  \setlength{\figwidth}{183mm}
+
+% Gaps between the columns and between the rows.
+\newlength{\colgap}    \setlength{\colgap}{3mm}
+\newlength{\rowgap}    \setlength{\rowgap}{2mm}
+
+% Font of the labels: \fontsize{size}{line spacing}, both in pt.
+\newcommand{\labelfont}{\fontsize{6}{7}\selectfont}
+
+% Each label sits on a white box, so it stays readable over the grid lines.
+% Padding around the label, inside the white box.
+\newcommand{\labelpad}{1pt}
+
+% ---------------------------------------------------------------------
+% \panel{file}{left label}{right label}
+% One image, with a label in the top-left and one in the top-right corner
+% of the profile frame. The positions in "at (x, y)" are fractions of the
+% image width and height, (0, 0) being the bottom-left corner, so they do
+% not change when \figwidth changes.
+% ---------------------------------------------------------------------
+\newlength{\panelwidth}
+\setlength{\panelwidth}{\dimexpr(\figwidth - \colgap)/2\relax}
+
+\newcommand{\panel}[3]{%
+  \begin{tikzpicture}
+    \node[anchor=south west, inner sep=0] (img) at (0,0)
+      {\includegraphics[width=\panelwidth]{\imgdir/#1.\imgext}};
+    \begin{scope}[x={(img.south east)}, y={(img.north west)}]
+      \node[anchor=north west, font=\labelfont, fill=white, inner sep=\labelpad]
+        at (0.103, 0.945) {#2};
+      \node[anchor=north east, font=\labelfont, fill=white, inner sep=\labelpad]
+        at (0.972, 0.945) {#3};
+    \end{scope}
+  \end{tikzpicture}%
+}
+
+\begin{document}
+\renewcommand{\arraystretch}{0}% no strut around the rows: the gaps are exactly \colgap and \rowgap
+\begin{tabular}{@{}c@{\hspace{\colgap}}c@{}}
+  \panel{SG_20261112_img_profile_f1_01a}{(a)}{$I_{\mathrm{SG}} = 0$} &
+  \panel{SG_20261112_img_profile_f2_01a}{(b)}{$I_{\mathrm{SG}} = 0$} \\[\rowgap]
+  \panel{SG_20261112_img_profile_f1_02}{(c)}{$I_{\mathrm{SG}} = \SI{500}{\milli\ampere}$} &
+  \panel{SG_20261112_img_profile_f2_02}{(d)}{$I_{\mathrm{SG}} = \SI{500}{\milli\ampere}$}
+\end{tabular}
+\end{document}
