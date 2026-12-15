@@ -258,7 +258,7 @@ const ZBINNING_LIST = [1, 2]
 const SMOOTH_LIST   = [0.001, 0.01]
 
 # Polynomial background degree
-const P_DEGREE   = 5
+const P_DEGREE   = 6
 const NCOLS_BG   = P_DEGREE + 1   # number of polynomial coefficients
 
 const NORM_MODE  = :none
@@ -439,7 +439,8 @@ function run_analysis(wanted_zbinning::Integer, wanted_smooth::Real; save_result
 
         exp_result = jldopen(exp_result_path, "r") do file
             
-            data = file[JLD2_MyTools.make_keypath_exp(wanted_data_dir, wanted_zbinning, wanted_smooth)];
+            # rehash_loaded: OrderedDicts saved under another Julia/OrderedCollections version have stale hash slots (KeyError on d[k])
+            data = JLD2_MyTools.rehash_loaded(file[JLD2_MyTools.make_keypath_exp(wanted_data_dir, wanted_zbinning, wanted_smooth)]);
 
             @info """Imported experimental data:
               directory     : $(wanted_data_dir)
@@ -1180,7 +1181,8 @@ function run_analysis_per_repetition(wanted_zbinning::Integer, wanted_smooth::Re
 
         exp_result = jldopen(exp_result_path, "r") do file
             
-            data = file[JLD2_MyTools.make_keypath_exp(wanted_data_dir, wanted_zbinning, wanted_smooth)];
+            # rehash_loaded: see the same load in run_analysis above
+            data = JLD2_MyTools.rehash_loaded(file[JLD2_MyTools.make_keypath_exp(wanted_data_dir, wanted_zbinning, wanted_smooth)]);
 
             @info """Imported experimental data:
               directory     : $(wanted_data_dir)
