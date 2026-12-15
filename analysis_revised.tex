@@ -44,38 +44,54 @@ We use $n_{z} = 2$ (\SI{13}{\micro\metre}), well below the width of the peaks; w
     \label{fig:experimental_images}
 \end{figure}
 
-The measured and simulated profiles cannot be compared directly, because the simulations do not include the broadening from sources outside the trajectory model: the point-spread function (PSF) of the imaging system, deviations of the apertures from their nominal size and alignment, and vibrations during the exposures.
+The measured and simulated profiles cannot be compared directly, because the simulations do not include broadening from sources outside the trajectory model: the point-spread function of the imaging system, deviations of the apertures from their nominal size and alignment, and vibrations during the exposures.
 % [R9] Estimate each contribution to sigma_b.
-This affects the positions as well as the widths, because the maximum of an asymmetric peak moves when the peak is broadened.
-We describe their combined effect by a kernel $\mathcal{H}(z)$, with which the simulated profiles are convolved, and determine $\mathcal{H}$ from the zero-current data.
-At $I_{\mathrm{SG}} = 0$ the atoms are not deflected, so the simulated profile $\mathcal{P}_{0}(z)$ depends only on the beam geometry and is the same for both models (Section~\ref{sec:theory}).
-Apart from amplitude and baseline, the difference between $\mathcal{P}_{0}$ and the measured zero-current profile can therefore be attributed to $\mathcal{H}$ without reference to either model.
+The peaks are symmetric only at $I_{\mathrm{SG}} = 0$; at all other currents they are asymmetric, so this broadening moves their maxima as well as widening them.
+We describe it by a kernel $\mathcal{H}(z)$, with which the simulated profiles are convolved, and determine $\mathcal{H}$ from the zero-current data.
+At $I_{\mathrm{SG}} = 0$ the atoms are not deflected, so the simulated profile $\mathcal{P}_{0}(z)$ depends only on the beam geometry and is the same for both models (Section~\ref{sec:theory}); $\mathcal{H}$ is therefore obtained without reference to either model.
 
-To isolate the kernel, we first remove the amplitude and the baseline from each measured zero-current $F=1$ profile $\mathcal{F}_{\mathrm{exp}}(z)$ by fitting it with
+The kernel is obtained from each measured zero-current $F=1$ profile $\mathcal{F}_{\mathrm{exp}}(z)$ in two steps.
+First, we remove the amplitude and the baseline by fitting
 \begin{equation}
     \mathcal{F}_{\mathrm{fit}}(z) = A \left(\mathcal{P}_{0} * g_{w}\right)(z) + \mathcal{Q}(z),
-    \qquad
-    \mathcal{Q}(z) = \sum_{k=0}^{5} c_{k} \left(z - z_{0}\right)^{k},
     \label{eq:zero-current-fit}
 \end{equation}
-where $*$ denotes convolution, $g_{w}$ is a normalized Gaussian of standard deviation $w$, $\mathcal{P}_{0}$ is centered at the reference position $z_{0}$ of the undeflected beam [Eq.~\eqref{eq:z0} below], and the amplitude $A$, the width $w$ and the coefficients $c_{k}$ of the baseline $\mathcal{Q}(z)$ are free parameters.
-A fifth-degree baseline is needed, because a third-degree baseline leaves residuals about twice as large in the wings of the profile.
-% [R10] State the fit window; check sigma_b for degrees 4-7; is the center of P_0 fixed at z_0 or fitted?
-The Gaussian $g_{w}$ serves only to determine $A$ and $\mathcal{Q}(z)$, from which we form the normalized, baseline-subtracted profile
+where $*$ denotes convolution, $\mathcal{P}_{0}$ is centred at the reference position $z_{\mathrm{c}}$ of the undeflected beam [Eq.~\eqref{eq:z0} below], $g_{w}$ is a normalized Gaussian of standard deviation $w$ that serves only as a provisional kernel, and $\mathcal{Q}(z)$ is a low-degree polynomial (discussed below); $A$, $w$ and the coefficients of $\mathcal{Q}$ are free parameters.
+% [R10] State the fit window; is the center of P_0 fixed at z_c or fitted?
+This gives the normalized, baseline-subtracted profile
 \begin{equation}
     \bar{\mathcal{F}}_{\mathrm{exp}}(z) = \frac{\mathcal{F}_{\mathrm{exp}}(z) - \mathcal{Q}(z)}{A} \simeq \left(\mathcal{P}_{0} * \mathcal{H}\right)(z).
     \label{eq:deconvolution}
 \end{equation}
+Second, we solve Eq.~\eqref{eq:deconvolution} for $\mathcal{H}$ by a regularized (Tikhonov) deconvolution, which does not prescribe the shape of $\mathcal{H}$ but requires it to be smooth, non-negative and normalized.
+A Gaussian fit to $\mathcal{H}$ gives its width $\sigma_{\mathrm{b}}$, and this Gaussian is used to smooth the simulated profiles.
+We determine $\sigma_{\mathrm{b}}$ for each zero-current repetition and average it within each run.
+% [SI] Numerical details (SG2026Q2_fitting_profile.jl, ProfileFitTools.deconv_kernel). H minimizes
+%   (1/2) sum_i [(P0*H)(z_i) - Fbar(z_i)]^2 + (lambda/2) sum_i (H_{i+1} - 2H_i + H_{i-1})^2 + (mu/2) sum_i (H_i - H_{-i})^2
+%   on a uniform grid symmetric about z_c, spacing 1.6 um, with P0 and Fbar normalized to unit area;
+%   lambda = 1e-2, mu = 1e-6 (weak symmetry penalty); projected gradient descent from Fbar, step 1e-2, at most 5e4 iterations.
+%   The Gaussian fit to H includes a constant. sigma_b: sd 0.4 um within a run; n_z = 1 instead of 2 lowers it by 1.1 um.
+%   Avoid the symbols Delta z (branch separation) and mu (magnetic moment) if these details move to the SI.
+% [R10] lambda is fixed by hand at 1e-2; scan lambda and the number of iterations, and quote the change of sigma_b.
+% [R10] w = 85.4 um on average (77 to 90 um, sd 5.8 um between runs; degree 5) against sigma_b = 120 um. w is the best-fitting
+%   Gaussian width for the zero-current profiles (A and Q free), so using sigma_b = w + 35 um needs a justification:
+%   compare the zero-current residuals and the simulated delta z_- for both widths.
+% [R11] Propagate the spread of sigma_b into the simulated delta z_-.
 
-In the second step, the kernel is obtained from Eq.~\eqref{eq:deconvolution} without prescribing its shape, by regularized deconvolution that constrains $\mathcal{H}$ to be non-negative, normalized and smooth.
-% [R10] Name the regularization and how its strength is chosen; compare sigma_b with w.
-A Gaussian fit to the resulting $\mathcal{H}$ gives the width $\sigma_{\mathrm{b}}$.
-This procedure is applied to each zero-current repetition of a run, the widths are averaged for each run, and the resulting Gaussian is used as the kernel in the simulations of that run.
-Averaged over the $N = 6$ runs, $\sigma_{\mathrm{b}} = \SI{116.7}{\micro\metre}$, with a standard deviation of \SI{1.0}{\micro\metre} between runs and of \SI{0.4}{\micro\metre} within a run; binning with $n_{z} = 1$ instead of $n_{z} = 2$ lowers it by \SI{1.1}{\micro\metre}.
-% [R11] Propagate this spread into the simulated delta z_-.
+The degree of the baseline $\mathcal{Q}(z)$ is a compromise: the polynomial must follow the slow variation of the background across the field of view without taking up the wings of the beam profile, which belong to the kernel.
+We therefore determined $\sigma_{\mathrm{b}}$ with degrees two to six.
+For a given degree, $\sigma_{\mathrm{b}}$ varies between runs with a standard deviation of 1.0 to \SI{2.2}{\micro\metre}.
+Its average over the runs changes with the degree by up to \SI{4.4}{\micro\metre}: it is \SI{119.3}{\micro\metre} for degrees two and three, \SI{116.7}{\micro\metre} for four and five, and \SI{121.1}{\micro\metre} for six.
+Both variations are below \SI{4}{\percent} of $\sigma_{\mathrm{b}}$, so we use a single kernel for all runs, with $\sigma_{\mathrm{b}} = \SI{120}{\micro\metre}$; the values for every run and degree lie within \SI{5}{\micro\metre} of it.
+% [R10] Propagate sigma_b = 120 +/- 5 um into the simulated delta z_-.
+% [Check] SG2026Q2_experiment_summary.jl uses the run-averaged sigma_b of one convolution file, matched to the nearest
+%   simulated sigma_w; the 2026Q2_SETUP QM/CQD grids have 100 and 125 um but not 120 um.
+% [SI] Table of sigma_b per run and degree (2-6); sd within a run 0.3-0.4 um. Odd-order terms have no effect (2 = 3, 4 = 5
+%   to 0.1 um). Fit residuals (RMS, % of peak height, 18 repetitions of the November runs) for degrees 2/3, 4/5 and 6:
+%   |z| < 0.3 mm: 6.3, 6.7, 7.0; 0.3-4 mm: 2.4, 1.9, 1.6; |z| >= 4 mm: 1.2, 0.7, 0.3. Step-1 width w: 90.3, 85.4, 82.5 um.
 
 Once determined, the kernel is held fixed and introduces no adjustable parameter.
-Since the zero-current $F=1$ and $F=2$ profiles coincide after normalization, the same kernel is used for both manifolds and, within a run, for all currents.
+Since the zero-current $F=1$ and $F=2$ profiles coincide after normalization, the same kernel is used for both manifolds, all currents and all runs.
 The convolved simulated profiles are then treated in exactly the same way as the measured ones.
 
 With measured and simulated profiles at the same resolution, we extract the branch positions from both with the same estimator.
@@ -123,7 +139,7 @@ does not depend on $z_{0}$.
 The simulated displacements $\delta z_{\pm}^{\mathrm{sim}}$ are defined in the same way, relative to the maximum of the convolved zero-current profile, so that $\delta z_{\pm}^{\mathrm{sim}}(0) = 0$ by construction.
 
 Two further choices define the quantity compared with the models: the runs are kept separate, and only the $m_J = -1/2$ branch, measured in $F=1$, is used.
-Each of the $N = 6$ runs is analysed independently, with its own reference position $z_{0}$ and broadening kernel; the runs are not averaged.
+Each of the $N = 6$ runs is analysed independently, with its own reference position $z_{0}$; the runs are not averaged.
 At each current, the displacements obtained in different runs agree within their uncertainties $\sigma_z$; the largest differences between runs occur at low currents, $I_{\mathrm{SG}} \lesssim \SI{40}{\milli\ampere}$. %(SUPPLEMENTAL)
 % [R7] Give the size of these differences and their likely cause.
 In the strong-field regime, the $F=1$ profile contains only the $m_{J}=-1/2$ branch, whereas the dominant peak of the $F=2$ profile can be shifted by the overlapping $m_{F}=-2$ component, a shift that would also enter $\Delta z$ through $z_{+}$.
