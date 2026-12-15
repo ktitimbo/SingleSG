@@ -64,7 +64,7 @@ This gives the normalized, baseline-subtracted profile
     \label{eq:deconvolution}
 \end{equation}
 Second, we solve Eq.~\eqref{eq:deconvolution} for $\mathcal{H}$ by a regularized (Tikhonov) deconvolution, which does not prescribe the shape of $\mathcal{H}$ but requires it to be smooth, non-negative and normalized.
-A Gaussian fit to $\mathcal{H}$ gives its width $\sigma_{\mathrm{b}}$, and this Gaussian is used to smooth the simulated profiles.
+A Gaussian fit to $\mathcal{H}$ gives its standard deviation $\sigma_{\mathrm{b}}$, and this Gaussian is used to smooth the simulated profiles.
 We determine $\sigma_{\mathrm{b}}$ for each zero-current repetition and average it within each run.
 % [SI] Numerical details (SG2026Q2_fitting_profile.jl, ProfileFitTools.deconv_kernel). H minimizes
 %   (1/2) sum_i [(P0*H)(z_i) - Fbar(z_i)]^2 + (lambda/2) sum_i (H_{i+1} - 2H_i + H_{i-1})^2 + (mu/2) sum_i (H_i - H_{-i})^2
@@ -138,13 +138,18 @@ The branch separation,
 does not depend on $z_{0}$.
 The simulated displacements $\delta z_{\pm}^{\mathrm{sim}}$ are defined in the same way, relative to the maximum of the convolved zero-current profile, so that $\delta z_{\pm}^{\mathrm{sim}}(0) = 0$ by construction.
 
-Two further choices define the quantity compared with the models: the runs are kept separate, and only the $m_J = -1/2$ branch, measured in $F=1$, is used.
-Each of the $N = 6$ runs is analysed independently, with its own reference position $z_{0}$; the runs are not averaged.
-At each current, the displacements obtained in different runs agree within their uncertainties $\sigma_z$; the largest differences between runs occur at low currents, $I_{\mathrm{SG}} \lesssim \SI{40}{\milli\ampere}$. %(SUPPLEMENTAL)
+Two further choices define the quantity compared with the models.
+First, the runs are not averaged: each of the $N = 6$ runs is analysed on its own, with its own reference position $z_{0}$, and compared with the models separately, so that the reproducibility of the measurement can be assessed.
+At each current, the displacements obtained in different runs agree within their uncertainties $\sigma_z$; the largest differences occur at low currents, $I_{\mathrm{SG}} \lesssim \SI{40}{\milli\ampere}$. %(SUPPLEMENTAL)
 % [R7] Give the size of these differences and their likely cause.
-In the strong-field regime, the $F=1$ profile contains only the $m_{J}=-1/2$ branch, whereas the dominant peak of the $F=2$ profile can be shifted by the overlapping $m_{F}=-2$ component, a shift that would also enter $\Delta z$ through $z_{+}$.
+Second, we use only the $F=1$ profile, from which $z_{-}$ is obtained.
+The $F=2$ profile also contains the stretched state $|F=2, m_F=-2\rangle = |m_J=-1/2, m_I=-3/2\rangle$, which in all but weak fields is deflected to the opposite side from the other four $F=2$ sublevels.
+In the strong-field (hyperfine Paschen--Back) regime it forms a separate peak, but in the intermediate regime, $B \sim B_{\mathrm{hfs}}$, it is only partly resolved from them and shifts the dominant peak of the $F=2$ profile, and with it $z_{+}$ and $\Delta z$.
 We therefore compare $\delta z_{-}$ with the models.
-% [R8] Define the current range of the strong-field regime; quantify the m_F=-2 shift of z_+.
+% [R8] Define the decoupling field B_hfs = Delta E_hfs / [(g_J - g_I) mu_B] = 16.5 mT for 39K and the three regimes (weak-field Zeeman, intermediate,
+%   hyperfine Paschen-Back) in the theory section, and give the currents at which B ~ B_hfs; quantify the m_F=-2 shift of z_+.
+% [R8] The F=1 profile is also a blend in the intermediate regime (its m_F=-1 sublevel changes side at B = B_hfs/2), and the
+%   simulations include the m_F=-2 state: say why z_+ is still not compared (e.g. sensitivity of a partly resolved maximum).
 
 The simulations use the nominal geometry of the apparatus and the nominal magnification of the imaging system, so their displacements can differ from the measured ones by an overall scale factor.
 The reason is seen most simply in the impulse approximation: an atom with magnetic-moment component $\mu_z$ that crosses an interaction region of effective length $L$ with field gradient $\partial_z B$ at speed $v$, and then drifts over a distance $D$ to the detection region, is displaced by
@@ -170,12 +175,15 @@ where $\delta z_{-}^{\mathrm{sim}}$ is the displacement extracted from the convo
 The two parameters are determined in sequence, each from the data that constrain it best.
 We first fit $s$ to the measured $\delta z_{-}$ at $I_{\mathrm{SG}} > \SI{650}{\milli\ampere}$, where the atoms are deep in the strong-field regime.
 In this range both models predict the same displacement (Section~\ref{sec:theory}), so $s$ absorbs instrumental and geometric factors independently of the model.
-% [R13] Give the field at 650 mA and compare it with the hyperfine field (~165 G for 39K); confirm that the two models agree above 650 mA.
+% [R13] Give the field at 650 mA and compare it with the decoupling field B_hfs (16.5 mT for 39K); confirm that the two models agree above 650 mA.
 The high-current data are also the most precise for this purpose, because the displacements are largest there and the relative uncertainty $\sigma_z/\delta z_{-}$ is smallest; for the same reason, $\delta z_{\mathrm{off}}$ is small compared with $\delta z_{-}$ and is neglected in this step.
 % [R14] Neglecting delta z_off biases s by about delta z_off / delta z_-(650 mA). Refit s with the fitted offset (one more iteration of the two steps) and check that it changes by less than its uncertainty.
-With $s$ fixed, we then fit $\delta z_{\mathrm{off}}$ to the measured $\delta z_{-}$ at all currents.
+With $s$ fixed, we then fit $\delta z_{\mathrm{off}}$ to the measured $\delta z_{-}$ at all currents, separately for each run and each model.
 The offset enters every displacement in the same way, so all currents constrain it, but its relative effect is largest at low currents, where it is comparable with $\delta z_{-}$.
-% [R15] Say whether delta z_off is fitted separately for each model. Physically it is a property of the run, not of the model, so the fitted values should agree with each other and with the measured zero-current displacement delta z_-(0) = [z_-(0) - z_+(0)]/2.
+% [R15] delta z_off is fitted per run and per model (values to be added). Physically it is a property of the run, not of the model:
+%   compare delta z_off / s of the two models with each other and with the measured zero-current displacement
+%   delta z_-(0) = [z_-(0) - z_+(0)]/2, which Eq. (final-model) should reproduce at I_SG = 0. A difference between the models
+%   measures the part of the model-data difference that is the same at all currents [R14].
 % [R16] Report s and delta z_off (per run and per model) with uncertainties; propagate the uncertainty of s into delta z_off and into a band for delta z_-^fit; compare s - 1 with the known tolerances on d_pix, L, D, gradient and temperature.
 
 Each model is thus compared with the data through the same two parameters: $s$, fixed by the high-current data, where the models agree, and $\delta z_{\mathrm{off}}$, a constant of the order of one pixel.
