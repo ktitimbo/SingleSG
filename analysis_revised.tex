@@ -169,7 +169,8 @@ We allow for these with a constant offset $\delta z_{\mathrm{off}}$ and compare 
     \delta z_{-}^{\mathrm{fit}}(I_{\mathrm{SG}}) = \frac{\delta z_{\mathrm{off}} + \delta z_{-}^{\mathrm{sim}}(I_{\mathrm{SG}})}{s},
     \label{eq:final-model}
 \end{equation}
-where $\delta z_{-}^{\mathrm{sim}}$ is the displacement extracted from the convolved simulated profile of each model.
+where $\delta z_{-}^{\mathrm{sim}}$ is the displacement extracted from the convolved simulated profile of each model; for the CQD model it also depends on the parameter $k_{i}$ of the theory (Section~\ref{sec:theory}).
+% [R17] Use the theory section's symbol and name for k_i.
 The offset is a free parameter: it absorbs any part of the difference between model and data that is the same at all currents, not only these contributions, and is therefore not fixed to the measured zero-current displacement.
 
 The two parameters are determined together, separately for each run and each model, but each from the data that constrain it best.
@@ -179,7 +180,7 @@ In this range both models predict the same displacement (Section~\ref{sec:theory
 %   In FIT2026_PER_ROUND_FIT_20261209T124444494 they do not: s differs between the models by 0.026-0.054 in every run
 %   (stat. SE 0.004-0.013), and the two raw simulated curves differ by 2-6 % at I >= 650 mA (at the fitted k_i).
 The high-current data are also the most precise for this purpose, because the displacements are largest there and the relative uncertainty $\sigma_z/\delta z_{-}$ is smallest.
-The offset is then chosen to minimize the sum of the squared differences between $\log \delta z_{-}^{\mathrm{fit}}$ and $\log \delta z_{-}$ over all currents, with $s$ recomputed for each trial value.
+The offset, and for the CQD model also $k_{i}$, is then chosen to minimize the sum of the squared differences between $\log \delta z_{-}^{\mathrm{fit}}$ and $\log \delta z_{-}$ over all currents, with $s$ recomputed for each trial value.
 The logarithm weights each current by its relative deviation, so all currents constrain the offset, but its effect is largest at low currents, where it is comparable with $\delta z_{-}$.
 % [R15] Check of FIT2026_PER_ROUND_FIT_20261209T124444494 (SG2026Q2_fit_ki_scale_z0_dirs.jl, sigma_w = 125 um):
 %   - z_init sits on the lower edge of its hand-set bracket (ZINIT_BOUNDS_DIR) in 25 of 26 fits (all but one model in
@@ -193,9 +194,11 @@ The logarithm weights each current by its relative deviation, so all currents co
 % [R16] Report s and delta z_off (per run and per model) with uncertainties, next to the measured zero-current displacement; propagate the uncertainty of s into delta z_off and into a band for delta z_-^fit; compare s - 1 with the known tolerances on d_pix, L, D, gradient and temperature.
 
 Each model is thus compared with the data through the same two parameters: $s$, fixed by the high-current data, where the models agree, and the constant offset $\delta z_{\mathrm{off}}$.
-% [R17] One model also has k_i free in SG2026Q2_fit_ki_scale_z0_dirs.jl (3 parameters against 2; the code counts them so in
-%   chi2_red, AIC and BIC). Say so here, or refer to where k_i is introduced.
-Neither parameter can follow a dependence on current different from the simulated one.
+Both describe the measurement rather than the physics, and they are treated identically for the two models.
+The parameter $k_{i}$, by contrast, belongs to the CQD theory itself; it is counted as an additional free parameter when the fits of the two models are compared.
+% [R17] The fit script counts 3 free parameters for CQD and 2 for QM in chi2_red, AIC and BIC. If the paper compares the
+%   models by another measure, check that it counts k_i too, or drop the clause after the semicolon.
+Neither $s$ nor $\delta z_{\mathrm{off}}$ can follow a dependence on current different from the simulated one.
 The scale factor $s$ is determined by the high-current data alone, and $\delta z_{\mathrm{off}}$ shifts all displacements equally, so it can absorb only the part of a model--data difference that is the same at all currents.
 The test of the models therefore lies in the dependence of $\delta z_{-}$ on current below \SI{650}{\milli\ampere}, whereas the agreement above \SI{650}{\milli\ampere} is imposed by the calibration.
 % [R13] State in which current range the two models differ.
