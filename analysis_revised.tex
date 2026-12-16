@@ -44,8 +44,8 @@ At all nonzero currents the peaks are asymmetric, so this broadening moves their
 We describe the combined effect of these sources by a kernel $\mathcal{H}(z)$, with which the simulated profiles are convolved, and determine $\mathcal{H}$ at $I_{\mathrm{SG}} = 0$: there the atoms are not deflected, so the simulated profile $\mathcal{P}_{0}(z)$ depends only on the beam geometry and is the same for both models (Section~\ref{sec:theory}).
 Apart from amplitude and baseline, the difference between $\mathcal{P}_{0}$ and the measured zero-current profile can therefore be attributed to $\mathcal{H}$ without reference to either model.
 
-The kernel is obtained from each measured zero-current $F=1$ profile $\mathcal{F}_{\mathrm{exp}}(z)$ in two steps.
-First, we remove the amplitude and the baseline by fitting
+We extract the kernel from each measured zero-current $F=1$ profile $\mathcal{F}_{\mathrm{exp}}(z)$ in two steps, first removing its amplitude and baseline and then deconvolving it with $\mathcal{P}_{0}$, and describe the result by a single parameter.
+In the first step, we fit
 \begin{equation}
     \mathcal{F}_{\mathrm{fit}}(z) = A \left(\mathcal{P}_{0} * g_{w}\right)(z) + \mathcal{Q}(z),
     \label{eq:zero-current-fit}
@@ -56,20 +56,20 @@ This gives the normalized, baseline-subtracted profile
     \bar{\mathcal{F}}_{\mathrm{exp}}(z) = \frac{\mathcal{F}_{\mathrm{exp}}(z) - \mathcal{Q}(z)}{A} \simeq \left(\mathcal{P}_{0} * \mathcal{H}\right)(z).
     \label{eq:deconvolution}
 \end{equation}
-Second, we solve Eq.~\eqref{eq:deconvolution} for $\mathcal{H}$ by a regularized (Tikhonov) deconvolution, which does not prescribe the shape of $\mathcal{H}$ but requires it to be smooth, nonnegative and normalized.
-A Gaussian fit to $\mathcal{H}$ gives its standard deviation $\sigma_{\mathrm{b}}$, and this Gaussian is used to smooth the simulated profiles.
-We determine $\sigma_{\mathrm{b}}$ for each zero-current repetition and average it within each run.
+In the second step, we solve Eq.~\eqref{eq:deconvolution} for $\mathcal{H}$ by a regularized (Tikhonov) deconvolution~\cite{Phillips1962, Tikhonov1963}, which does not prescribe the shape of $\mathcal{H}$ but requires it to be smooth, nonnegative and normalized.
+A Gaussian fit to $\mathcal{H}$ gives its standard deviation $\sigma_{\mathrm{b}}$.
+We determine $\sigma_{\mathrm{b}}$ for each measured zero-current repetition and average it within each run.
 
-We use a single kernel, with a fixed $\sigma_{\mathrm{b}}$, for both manifolds, all currents and all runs.
-It does not depend on the manifold, because the zero-current $F=1$ and $F=2$ profiles coincide after normalization, and it depends only weakly on the run and on the degree of the baseline $\mathcal{Q}(z)$.
+The simulated profiles are then convolved with a single Gaussian kernel of standard deviation $\sigma_{\mathrm{b}}$, the same for both manifolds, all currents and all runs.
+One kernel suffices for both manifolds because the measured zero-current $F=1$ and $F=2$ profiles coincide after normalization, and for all runs because $\sigma_{\mathrm{b}}$ depends only weakly on the run and on the degree of the baseline $\mathcal{Q}(z)$.
 That degree is a compromise: the polynomial must follow the slow variation of the background across the field of view without taking up the wings of the beam profile, which belong to the kernel.
 We therefore determined $\sigma_{\mathrm{b}}$ for degrees two to six.
 For a given degree, the standard deviation of $\sigma_{\mathrm{b}}$ between runs is at most \SI{2.2}{\micro\meter}, and its average over the runs changes with the degree by up to \SI{4}{\micro\meter}.
 Both variations are small compared with $\sigma_{\mathrm{b}}$, so we take $\sigma_{\mathrm{b}} = \SI{120}{\micro\meter}$, close to the average over runs and degrees (\SI{119}{\micro\meter}); the values for every run and degree lie within \SI{5}{\micro\meter} of it.
-Once determined, the kernel introduces no adjustable parameter.
+Once determined, the kernel introduces no adjustable parameter, and the convolved simulated profiles are treated in exactly the same way as the measured ones.
 
-With measured and simulated profiles at the same resolution, we extract the branch positions from both with the same estimator.
-Because slow atoms give the peaks extended tails (Fig.~\ref{fig:experimental_images}), the peaks are asymmetric, and we locate them without assuming a lineshape: each profile is interpolated with a cubic smoothing spline, and the position is taken as the local maximum of the spline.
+With measured and simulated profiles at the same resolution, we locate the branches in both with the maximum of a smoothing spline, which assumes no lineshape.
+Because slow atoms give the peaks extended tails (Fig.~\ref{fig:experimental_images}), the peaks are asymmetric, so each profile is interpolated with a cubic smoothing spline and the position is taken as its local maximum.
 Fitting a symmetric lineshape, such as a Gaussian, would shift the fitted center of an asymmetric peak and could hide the branch asymmetries studied here.
 For the measurements, the positions $z_{+}$ and $z_{-}$ of the $m_{J} = +1/2$ and $m_{J} = -1/2$ branches are extracted from each of the $N_{\mathrm{img}}$ profiles recorded per current setting and hyperfine manifold; for the simulations, they are extracted from the convolved profiles, since convolution shifts the maximum of an asymmetric peak.
 When the smoothing parameter of the spline is varied, the extracted positions change by less than their statistical uncertainty $\sigma_{\mathrm{stat}}$.
@@ -90,7 +90,7 @@ Adding the two contributions in quadrature gives the uncertainty of each branch 
     \label{eq:position-uncertainty}
 \end{equation}
 
-To remove any fixed offset of the camera frame, we measure the branch positions relative to the position of the undeflected beam.
+We express the branch positions as displacements from the undeflected beam, which removes any fixed offset of the camera frame.
 In camera coordinates, $z_{+}(I_{\mathrm{SG}})$ is obtained at each current from the dominant peak of the $F=2$ profile, and $z_{-}(I_{\mathrm{SG}})$ from the peak of the $F=1$ profile (Fig.~\ref{fig:experimental_images}).
 After degaussing the magnet, the two peaks at $I_{\mathrm{SG}} = 0$ coincide to within one pixel (\SI{6.5}{\micro\meter}), and we take their mean,
 \begin{equation}
@@ -110,11 +110,10 @@ The branch separation,
 does not depend on $z_{\mathrm{c}}$.
 The simulated displacements $\delta z_{\pm}^{\mathrm{sim}}$ are defined in the same way, relative to the maximum of the convolved zero-current profile, so that $\delta z_{\pm}^{\mathrm{sim}}(0) = 0$ by construction.
 
-Two further choices define the quantity compared with the models.
-First, the runs are not averaged: each of the $N = 6$ runs is analyzed on its own, with its own reference position $z_{\mathrm{c}}$, and compared with the models separately, so that the reproducibility of the measurement can be assessed.
+Two further choices define the quantity compared with the models: the runs are kept separate, and only the $m_{J} = -1/2$ branch, measured in $F=1$, is used.
+Each of the $N = 6$ runs is analyzed on its own, with its own reference position $z_{\mathrm{c}}$, and compared with the models separately, so that the reproducibility of the measurement can be assessed.
 At each current, the displacements obtained in different runs agree within their uncertainties $\sigma_{z}$; the largest differences occur at low currents, $I_{\mathrm{SG}} \lesssim \SI{30}{\milli\ampere}$.
-Second, we use only the $F=1$ profile, from which $z_{-}$ is obtained.
-The $F=2$ profile also contains the stretched state $|F=2, m_{F}=-2\rangle = |m_{J}=-1/2, m_{I}=-3/2\rangle$, which in all but weak fields is deflected to the opposite side from the other four $F=2$ sublevels.
+The $F=2$ profile is not used, because it also contains the stretched state $|F=2, m_{F}=-2\rangle = |m_{J}=-1/2, m_{I}=-3/2\rangle$, which in all but weak fields is deflected to the opposite side from the other four $F=2$ sublevels.
 In the strong-field (hyperfine Paschen--Back) regime it forms a separate peak, but in the intermediate regime, $B \sim B_{\mathrm{hfs}}$ (Section~\ref{sec:theory}), it is only partly resolved from them and shifts the dominant peak of the $F=2$ profile, and with it $z_{+}$ and $\Delta z$.
 We therefore compare $\delta z_{-}$ with the models.
 
@@ -136,15 +135,17 @@ We allow for these with a constant offset $\delta z_{\mathrm{off}}$ and compare 
 \end{equation}
 where $\delta z_{-}^{\mathrm{sim}}$ is the displacement extracted from the convolved simulated profile of each model; for the CQD model it also depends on the parameter $k_{i}$ of the theory (Section~\ref{sec:theory}).
 
-The two parameters $s$ and $\delta z_{\mathrm{off}}$ are determined together, separately for each run and each model, but each from the data that constrain it best.
-For a given offset, $s$ is the factor that matches Eq.~\eqref{eq:final-model} to the measured $\delta z_{-}$ at $I_{\mathrm{SG}} > \SI{650}{\milli\ampere}$, where the atoms are deep in the strong-field regime.
+For each run and each model, we determine $s$ from the currents above \SI{650}{\milli\ampere} and $\delta z_{\mathrm{off}}$ from all currents, adjusting the two together.
+For a given offset, $s$ is the factor that matches Eq.~\eqref{eq:final-model} to the measured $\delta z_{-}$ in this high-current range, where the atoms are deep in the strong-field regime.
 In this range the displacements predicted by the two models differ only by a nearly constant factor, so each model has its own $s$, which absorbs the instrumental and geometric factors together with this difference.
 % Give the field at 650 mA and compare it with the decoupling field B_hfs (16.5 mT for 39K); confirm that the two models agree above 650 mA. In appendix
 The high-current data are also the most precise for this purpose, because the displacements are largest there and the relative uncertainty $\sigma_{z}/\delta z_{-}$ is smallest.
 The offset, and for the CQD model also $k_{i}$, is then chosen to minimize the sum of the squared differences between $\log \delta z_{-}^{\mathrm{fit}}$ and $\log \delta z_{-}$ over all currents, with $s$ recomputed for each trial value.
 The logarithm weights each current by its relative deviation, so all currents constrain the offset, but its effect is largest at low currents, where it is comparable with $\delta z_{-}$.
+
+The calibration parameters are reproducible from run to run, with standard deviations between runs of about \SI{1.5}{\percent} in $s$ and below \SI{1}{\micro\meter} in $\delta z_{\mathrm{off}}$.
 Over the $N = 6$ runs, the fits give $s = 1.061 \pm 0.016$ for the CQD model, $s = 1.099 \pm 0.013$ for the QM model, and $\delta z_{\mathrm{off}} = (-8.2 \pm 0.8)\,\si{\micro\meter}$ for both models (mean $\pm$ standard deviation between runs).
-The spread of $s$ between runs is only slightly larger than the statistical uncertainty of a single fit, about 0.01, so the calibration is reproducible from run to run; the ratio of the two scale factors, $1.036 \pm 0.005$, is the same in every run to within \SI{1}{\percent} and reflects the difference between the models above \SI{650}{\milli\ampere}, not an instrumental effect.
+The spread of $s$ between runs is only slightly larger than the statistical uncertainty of a single fit, about 0.01, and the ratio of the two scale factors, $1.036 \pm 0.005$, is the same in every run to within \SI{1}{\percent} and reflects the difference between the models above \SI{650}{\milli\ampere}, not an instrumental effect.
 % Source: data_studies/FIT2026_PER_ROUND_FIT_20261209T124444494/ki_all_directories.csv, runs 20261105-20261118. These fits used
 %   sigma_w = 125 um, not the 120 um stated above; update the numbers after refitting at 120 um.
 % [CHECK] delta z_off sits on the edge of its hand-set bracket (ZINIT_BOUNDS_DIR: 7, 8 or 9 um) in all six runs and for both
@@ -155,9 +156,9 @@ The spread of $s$ between runs is only slightly larger than the statistical unce
 %   strong-field limit, explain why they still differ by ~4 % at 650-1000 mA.
 % Note: s steps up between 20261111 and 20261112 (s_CQD 1.040-1.042 -> 1.063-1.076), on the same day as sigma_b and w.
 
-Each model is thus compared with the data through the same two parameters, which are needed because of the measurement rather than the physics and are treated identically for the two models.
+The calibration imposes the agreement with the data above \SI{650}{\milli\ampere}, so the models are tested by how well they reproduce the dependence of $\delta z_{-}$ on current below that value.
+Each model is compared with the data through the same two parameters, which are needed because of the measurement rather than the physics and are treated identically for the two models.
 The scale factor $s$ is determined by the high-current data alone, and $\delta z_{\mathrm{off}}$ shifts all displacements equally, so neither can follow a dependence on current different from the simulated one; the offset can absorb only the part of a model--data difference that is the same at all currents.
-The test of the models therefore lies in the dependence of $\delta z_{-}$ on current below \SI{650}{\milli\ampere}, whereas the agreement above \SI{650}{\milli\ampere} is imposed by the calibration.
 The parameter $k_{i}$, by contrast, belongs to the CQD theory itself: it shapes this current dependence and is counted as an additional free parameter when the fits of the two models are compared.
 
 This test rests on three assumptions.
