@@ -36,7 +36,10 @@ end
 # Only the containers are rebuilt; arrays inside are not copied.
 rehash_loaded(d::Dict{K,V}) where {K,V} = Dict{K,V}(k => rehash_loaded(v) for (k, v) in d)
 function rehash_loaded(rc::JLD2.ReconstructedMutable{N}) where {N}
-    startswith(String(N), "OrderedDict") || return rc
+    # `N` is the type as Julia prints it, which carries a module prefix
+    # ("OrderedCollections.OrderedDict{…}", "DataStructures.OrderedDict{…}") when
+    # OrderedDict is not visible in Main; accept the bare or any qualified name.
+    occursin(r"^(\w+\.)*OrderedDict(\{|$)", String(N)) || return rc
     ks, vs = getproperty(rc, :keys), getproperty(rc, :vals)
     # no `live` mask in 1.x files: deleted entries were compacted away when ndel == 0
     getproperty(rc, :ndel) == 0 ||
@@ -45,7 +48,7 @@ function rehash_loaded(rc::JLD2.ReconstructedMutable{N}) where {N}
 end
 
 # =============================================================================
-# FUTURE (disabled): portable on-disk format for OrderedDict
+# Portable on-disk format for OrderedDict (enabled 2026-12-16)
 # =============================================================================
 # Problem: by default JLD2 writes an OrderedDict exactly as it sits in memory
 # (slots, keys, vals, ndel, … and, in OrderedCollections 2.x, live/firstlive/
@@ -55,33 +58,29 @@ end
 #   • OrderedCollections changes its struct fields (1.x ↔ 2.x): JLD2 returns a
 #     `JLD2.ReconstructedMutable` placeholder instead of an OrderedDict.
 #
-# Fix: tell JLD2 to save every OrderedDict as an ordered list of key => value
-# pairs and rebuild it (with fresh hashes) on load, the way JLD2 already handles
+# Fix: JLD2 saves every OrderedDict as an ordered `Vector{Pair{K,V}}` and
+# rebuilds it (with fresh hashes) on load, the way JLD2 already handles
 # Base.Dict. No change is needed in the analysis code that uses the dicts.
 #
-# To enable: uncomment the block below. Notes before doing so:
-#   1. Only files WRITTEN after enabling use the new format. Files already on
-#      disk keep the old format and still need `rehash_loaded` (keep it).
-#   2. Every script that WRITES or READS the new files must load this module
-#      (include("Modules/JLD2_MyTools.jl")) first, so the conversion is defined.
-#      Without it, JLD2 still loads the file, but as `ODSerialized` objects
-#      (or a ReconstructedMutable of them) and not as OrderedDicts.
+# Notes:
+#   1. Only files WRITTEN with this enabled use the new format. Files already on
+#      disk keep the old format and still need `rehash_loaded` (keep it). Old
+#      files still load with these definitions active (checked).
+#   2. Every script that READS a new-format file must load this module
+#      (include("Modules/JLD2_MyTools.jl")) BEFORE loading. Without it, JLD2
+#      throws a MethodError inside `load`/`file[...]` (it cannot convert the
+#      stored pairs back), so `rehash_loaded` cannot recover it either.
 #   3. Defining `JLD2.writeas` for OrderedDict changes JLD2 behaviour for the
 #      whole Julia session (type piracy). That is intended here, but it means any
 #      other code in the same session that saves OrderedDicts uses it too.
-#   4. Check after enabling: write a small nested OrderedDict, reload it in a
-#      fresh Julia session, and confirm `d[k]` works and the order is kept.
-#   5. Renaming or moving `ODSerialized` breaks files written with it, because
-#      JLD2 stores the type name (JLD2_MyTools.ODSerialized). Keep the name.
-#
-# struct ODSerialized{K,V}
-#     kv::Vector{Pair{K,V}}
-# end
-# JLD2.writeas(::Type{OrderedDict{K,V}}) where {K,V} = ODSerialized{K,V}
-# JLD2.wconvert(::Type{ODSerialized{K,V}}, d::OrderedDict{K,V}) where {K,V} =
-#     ODSerialized{K,V}(collect(d))
-# JLD2.rconvert(::Type{OrderedDict{K,V}}, s::ODSerialized{K,V}) where {K,V} =
-#     OrderedDict{K,V}(s.kv)
+#   4. The saved form uses only Base types (Vector, Pair) — deliberately not a
+#      custom struct: JLD2 stores a struct's full module path, and a reader that
+#      loads this module from another place (e.g. nested in another module)
+#      could no longer read the files.
+# =============================================================================
+JLD2.writeas(::Type{OrderedDict{K,V}}) where {K,V} = Vector{Pair{K,V}}
+JLD2.wconvert(::Type{Vector{Pair{K,V}}}, d::OrderedDict{K,V}) where {K,V} = collect(d)
+JLD2.rconvert(::Type{OrderedDict{K,V}}, v::Vector{Pair{K,V}}) where {K,V} = OrderedDict{K,V}(v)
 # =============================================================================
 
 function make_keypath_qm(nz::Int, σw::Float64, λ0::Float64)
