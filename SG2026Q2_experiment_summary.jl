@@ -77,14 +77,11 @@ data_JSF = OrderedDict(
 
 const DIR_LIST = [
     "20260819",
-    "20260821",
-    "20260826",
-    "20260827",
-    "20260831",
-    "20260902",
+    "20260821", "20260826", "20260827", "20260831", "20260902",
     "20260903",
     "20261105",
-    "20261111",
+    "20261111", "20261112",
+    "20261113", "20261116", "20261118"
 ]
 n_runs = length(DIR_LIST)
 cols = palette(:darkrainbow, n_runs);
@@ -111,7 +108,7 @@ const SETUP = let matched = (:λ0, :nz, :σw)
              qm    = matched,
              cqd   = (matched..., :ki)),
      paths = (conv   = joinpath(@__DIR__, "data_studies",
-                                "CONV2026_20261112T155313226", "blur_conv_5_per_repetition.jld2"),
+                                "CONV2026_20261118T184112298", "blur_conv_5_per_repetition.jld2"),
               qm     = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP",
                                 "QM_T205_8M_Bexp", "qm_screen_profiles_f1_table.jld2"),
               cqd_up = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP",
@@ -205,7 +202,10 @@ averaging over fewer runs than intended.
 function read_conv_target(path::AbstractString,
                           dirs::AbstractVector{<:AbstractString} = DIR_LIST)
     jldopen(path, "r") do file
-        conv = file["convolution"]
+        # rehash_loaded: an OrderedDict saved under another Julia/OrderedCollections
+        # version has stale hash slots (`haskey`/`conv[d]` fail) or loads as a
+        # `JLD2.ReconstructedMutable`; rebuild it. A JLD2 Group passes through as is.
+        conv = JLD2_MyTools.rehash_loaded(file["convolution"])
         absent = filter(d -> !haskey(conv, d), dirs)
         isempty(absent) || error("No convolution entry for: $(join(absent, ", "))")
 
@@ -1524,6 +1524,10 @@ end
 open(joinpath(OUTDIR, "SG_GvsI_calibration.csv"), "w") do io
     writedlm(io, [0.0 0.0; scan.I Grad], ',')
 end
+
+
+
+
 
 
 # ══════════════════════════════════════════════════════════════════════════════
