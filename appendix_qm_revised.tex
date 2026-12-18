@@ -1,0 +1,76 @@
+\section{Standard quantum-mechanical adiabatic dynamics}\label{app:qm}
+
+As a reference model, we describe the experiment with standard quantum mechanics, in which each atom propagates adiabatically in a hyperfine--Zeeman eigenstate through the independently characterized field of the Stern--Gerlach magnet \cite{dasb2024, diao2001}.
+For a ground-state alkali atom ($L=0$, $J=S=\sfrac{1}{2}$) in a field of magnitude $B$ along $z$, the internal dynamics is governed by the Breit--Rabi Hamiltonian
+\begin{equation}
+    \hat{\mathcal{H}}_{\mathrm{BR}}
+    = \frac{2\pi A_{\mathrm{hfs}}}{\hbar}\, \hat{\va{I}} \cdot \hat{\va{S}}
+    - B\left( \gamma_{e}\hat{S}_{z} + \gamma_{n}\hat{I}_{z} \right),
+    \label{eq:breit-rabi-hamiltonian}
+\end{equation}
+where $\hat{\va{S}}$ and $\hat{\va{I}}$ are the electron- and nuclear-spin operators, $A_{\mathrm{hfs}}$ is the hyperfine constant (in frequency units), and $\gamma_{e}=g_{e}\mu_{B}/\hbar<0$ and $\gamma_{n}$ are the electron and nuclear gyromagnetic ratios (CODATA signs).
+For $^{39}$K, $I=\sfrac{3}{2}$ and $A_{\mathrm{hfs}}=\SI{230.86}{\mega\hertz}$, giving two manifolds $F=I\pm\sfrac{1}{2}=2,1$ split by $\Delta E_{\mathrm{hfs}}=hA_{\mathrm{hfs}}(I+\sfrac{1}{2})=h\times\SI{461.7}{\mega\hertz}$.
+Since $\hat{\mathcal{H}}_{\mathrm{BR}}$ commutes with $\hat{F}_{z}=\hat{S}_{z}+\hat{I}_{z}$, $m_{F}$ is conserved at all fields and only states of equal $m_{F}$ mix, in blocks of dimension at most two.
+
+The atom follows the instantaneous eigenstate of $\hat{\mathcal{H}}_{\mathrm{BR}}$ as long as the field it experiences varies slowly compared with the Larmor and hyperfine frequencies.
+Under this adiabatic condition, no transitions between $m_{F}$ sublevels occur, levels of equal $m_{F}$ anticross rather than exchange character, and each eigenstate remains continuously connected to a weak-field state $\ket{F,m_{F}}$, which labels it at all fields.
+The eigenenergy $E_{F,m_{F}}(B)$ then acts as a potential for the centre-of-mass motion, and the atom experiences the Stern--Gerlach force
+\begin{equation}
+    F_{z} = -\pdv{E_{F,m_{F}}}{z} = \mu_{F,m_{F}}(B)\,\pdv{\norm*{\va{B}}}{z},
+    \qquad
+    \mu_{F,m_{F}}(B) \equiv -\pdv{E_{F,m_{F}}}{B} = \ev{\gamma_{e}\hbar\hat{S}_{z}+\gamma_{n}\hbar\hat{I}_{z}},
+    \label{eq:sg-force}
+\end{equation}
+where the last equality follows from the Hellmann--Feynman theorem.
+Because $\mu_{F,m_{F}}$ depends on $F$, $m_{F}$, and, through hyperfine mixing, on $B$, different sublevels acquire different transverse momenta in the magnet \cite{gers1924, brer1931}.
+Differentiating the Breit--Rabi eigenvalues gives
+\begin{equation}
+    \frac{\mu_{F,m_{F}}}{\mu_{B}} =
+    \begin{cases}
+        \sgn(m_{F})\, \dfrac{g_{e}}{2} \left( 1 + 2I\dfrac{\gamma_{n}}{\gamma_{e}} \right),
+        & F=I+\sfrac{1}{2},\; m_{F}=\pm(I+\sfrac{1}{2}), \\[2ex]
+        g_{e} \left[ m_{F}\dfrac{\gamma_{n}}{\gamma_{e}}
+        \pm \dfrac{1-\sfrac{\gamma_{n}}{\gamma_{e}}}{\sqrt{1-\frac{4m_{F}}{2I+1}x+x^{2}}}
+          \left( \dfrac{m_{F}}{2I+1}-\dfrac{x}{2} \right) \right],
+        & F=I\pm\sfrac{1}{2},\; \abs{m_{F}}\leq I-\sfrac{1}{2},
+    \end{cases}
+    \label{eq:mu-effective}
+\end{equation}
+with the dimensionless field
+\begin{equation}
+    x \equiv \frac{\gamma_{e}-\gamma_{n}}{2\pi A_{\mathrm{hfs}}(I+\sfrac{1}{2})}\,B,
+    \qquad
+    \abs{x} = \frac{B}{B_{\mathrm{hfs}}},
+    \qquad
+    B_{\mathrm{hfs}} = \frac{2\pi A_{\mathrm{hfs}}(I+\sfrac{1}{2})}{\abs{\gamma_{e}-\gamma_{n}}} = \SI{16.47}{\milli\tesla}\ (^{39}\mathrm{K}),
+    \label{eq:x-definition}
+\end{equation}
+so that $\abs{x}$ is the ratio of the electron Zeeman energy to $\Delta E_{\mathrm{hfs}}$ (with our sign convention $x<0$).
+The two sublevels sharing a given $m_{F}$ have mirror-image moments, $\mu_{I+1/2,m_{F}}+\mu_{I-1/2,m_{F}} = 2g_{e}\mu_{B}m_{F}\gamma_{n}/\gamma_{e}\approx0$, since $\abs{\gamma_{n}/\gamma_{e}}\approx7\times10^{-5}$.
+
+Figure~\ref{fig:SG_mm_effective} shows the resulting moments of the eight $^{39}$K sublevels versus coil current and, via the measured $I_{\mathrm{SG}}\to B_{z}$ calibration, versus $B_{z}$; their behavior is fixed by three limits.
+(i) The stretched states $F=2,\,m_{F}=\pm2$ have no $m_{F}$ partner in $F=1$, remain the product states $\ket{m_{S}=\pm\sfrac{1}{2}}\ket{m_{I}=\pm\sfrac{3}{2}}$ at all fields, and carry constant moments $\mu/\mu_{B}=\mp1$ (horizontal lines).
+(ii) In the weak-field (Zeeman) limit $\abs{x}\ll1$, $F$ is a good quantum number and $\mu/\mu_{B}\to m_{F}g_{F}$, with $g_{F=2}\simeq g_{e}/4\approx-\sfrac{1}{2}$ and $g_{F=1}\simeq-g_{e}/4\approx+\sfrac{1}{2}$, producing the fan of values $0,\pm\sfrac{1}{2},\pm1$ at low current.
+(iii) In the strong-field (Paschen--Back) limit $\abs{x}\gg1$, $\hat{S}$ and $\hat{I}$ decouple, $m_{S}$ and $m_{I}$ become good quantum numbers, and $\mu\simeq g_{e}\mu_{B}m_{S}=\mp\mu_{B}$ for $m_{S}=\pm\sfrac{1}{2}$; adiabatic continuity connects all $F=1$ sublevels to $m_{S}=-\sfrac{1}{2}$ ($\mu\to+\mu_{B}$, joining $F=2,\,m_{F}=-2$) and $F=2,\,m_{F}=+1,0,-1$ to $m_{S}=+\sfrac{1}{2}$ ($\mu\to-\mu_{B}$, joining $F=2,\,m_{F}=+2$).
+
+We take $\abs{x}=1$, where the electron Zeeman energy equals the hyperfine splitting, as the boundary between the Zeeman and Paschen--Back regimes.
+There, the mixing sublevels carry $\abs{\mu}/\mu_{B}\simeq\sqrt{(m_{F}+I+\sfrac{1}{2})/(2I+1)}=\sfrac{1}{2},\,\sfrac{1}{\sqrt{2}},\,\sfrac{\sqrt{3}}{2}$ for $m_{F}=-1,0,+1$, i.e.\ each has moved roughly halfway from its weak-field to its strong-field value.
+Through the measured calibration this occurs at $I_{\mathrm{SG,0}}=\SI{26.4}{\milli\ampere}$, where $B_{z}=\SI{16.5}{\milli\tesla}$ and $\partial_{z}B_{z}=\SI{6.2}{\tesla\per\meter}$ (dotted line in Fig.~\ref{fig:SG_mm_effective}); at $\abs{x}=\sfrac{1}{2}$ ($I_{\mathrm{SG}}=\SI{14.0}{\milli\ampere}$) the two $m_{F}=-1$ moments vanish and reverse sign.
+Since $B_{\mathrm{hfs}}$ depends only on atomic constants and not on $m_{F}$, $I_{\mathrm{SG,0}}$ is a natural reference for the current-dependent deflection measurements.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth]{figures/SG_mm_effective.png}
+    \caption{%
+    Effective magnetic moments $\mu_{F,m_{F}}/\mu_{B}$ of the $^{39}$K ground-state sublevels from the Breit--Rabi Hamiltonian [Eq.~\eqref{eq:mu-effective}], versus Stern--Gerlach coil current (bottom) and on-axis field $B_{z}$ (top, via the measured calibration).
+    Solid: $F=2$; dashed: $F=1$ and the stretched $F=2,\,m_{F}=-2$.
+    The stretched states have constant moments $\mp1$; the others evolve from the Zeeman values $m_{F}g_{F}$ at low field to the Paschen--Back values $\pm1$ set by $m_{S}$.
+    The dotted line marks $\abs{x}=1$ ($B=B_{\mathrm{hfs}}$), at $I_{\mathrm{SG,0}}=\SI{26.4}{\milli\ampere}$, $B_{z}=\SI{16.5}{\milli\tesla}$, $\partial_{z}B_{z}=\SI{6.2}{\tesla\per\meter}$.
+    Sublevels are not individually resolved in the experiment; the diagram identifies which sublevels contribute to the upper and lower branches as a function of current.%
+    }
+    \label{fig:SG_mm_effective}
+\end{figure}
+
+In the present apparatus the individual sublevel trajectories are not resolved, and the detected distribution reduces to two branches set by the sign of the force.
+The finite interaction length, the achievable gradient, the thermal velocity spread, and the slit-defined beam width broaden each arrival distribution beyond the separation between like-signed sublevels at the imaging resolution.
+Atoms therefore consolidate into an upper and a lower branch, so the Stern--Gerlach deflection acts as an effective two-outcome measurement whose bimodal structure we track as a function of coil current.

@@ -17,6 +17,9 @@ Plots.default(
     grid=true, minorgrid=true, framestyle=:box, widen=true,
 )
 using Plots.PlotMeasures
+# Makie, for publication-style figures. Imported under a prefix (CM.Figure,
+# CM.Axis, CM.scatter!, ...) because its exports clash with Plots' names.
+import CairoMakie as CM
 # Data I/O and numerical tools
 using LinearAlgebra, Random
 using Statistics, StatsBase, OrderedCollections
@@ -40,7 +43,7 @@ using Alert
 const T_START = Dates.now()
 # Custom modules
 include("./Modules/TheoreticalSimulation.jl");
-TheoreticalSimulation.set_magnetic_field!(:calibration)       # back to the default (apparatus manual)
+TheoreticalSimulation.set_magnetic_field!(:manual)       # back to the default (apparatus manual)
 @info "Magnetic-field model" mode = TheoreticalSimulation.magnetic_field_mode()              # which one is active
 include("./Modules/MyExperimentalAnalysis.jl");
 using .MyExperimentalAnalysis;
@@ -460,7 +463,7 @@ Verify `rtol`/`atol` with [`setpoint_gaps`](@ref) after any change: `n` should b
 close to the number of runs at shared setpoints, and no group should span a
 decade of current.
 """
-const FIT_OPTS = (rtol = 0.02, atol = 1e-4, s_scale = 25.0, robust = true, zmax = 4.0)
+const FIT_OPTS = (rtol = 0.02, atol = 1e-4, s_scale = 1.0, robust = true, zmax = 4.0)
 
 # --------------------------------------------------------------- loading
 
@@ -1525,6 +1528,174 @@ open(joinpath(OUTDIR, "SG_GvsI_calibration.csv"), "w") do io
     writedlm(io, [0.0 0.0; scan.I Grad], ',')
 end
 
+# ══════════════════════════════════════════════════════════════════════════════
+#  B1 vs. SG current for a chosen subset of runs
+# ──────────────────────────────────────────────────────────────────────────────
+#  SUBSET_IDX indexes DIR_LIST (and runs, which read_runs() builds in the same
+#  order). The B1 calibration is refitted from these runs ONLY (same FIT_OPTS
+#  as the all-run fit) and drawn over their data. Each run has its own marker
+#  shape (fixed by its DIR_LIST position) and colour (from B1_COLORS, by its
+#  position in the subset). Zero-current points are dropped from the log-log view.
+# ══════════════════════════════════════════════════════════════════════════════
+"""
+    subset_runs(runs, idx) -> NamedTuple
+
+`runs` restricted to the runs `idx`, in the same layout as [`read_runs`](@ref).
+"""
+subset_runs(runs::NamedTuple, idx) =
+    (dirs = runs.dirs[idx], I = runs.I[idx], B0 = runs.B0[idx], B1 = runs.B1[idx])
+
+# ── Makie settings for the B1 figures ─────────────────────────────────────────
+B1_FIG_EXTS  = ["png", "pdf", "svg"]       # saved once in each format when SAVE_FIG
+B1_I_LIMS    = (8e-3, 1.1)                 # (A) current range of the log-log axes
+B1_B_LIMS    = (1e-3, 1.0)                 # (T) field range of the log-log axes
+B1_LIN_LIMS  = (I = (-0.01, 1.02), B = (-0.01, 0.8))   # (A, T) ranges of the linear axes
+B1_RUN_LABEL(j) = "Run $j"                 # legend entry for the j-th run of the subset
+B1_CAL_LINE  = (color = :black, linewidth = 2)       # calibration fitted to the subset
+B1_I_TICKS   = ([0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0], ["0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1"])
+B1_B_TICKS   = ([1e-3, 1e-2, 1e-1, 1.0], [L"10^{-3}", L"10^{-2}", L"10^{-1}", L"10^{0}"])
+MINOR_DECADE_TICKS = vcat((1:9) .* 1e-3, (1:9) .* 1e-2, (1:9) .* 1e-1, [1.0])
+# one marker shape per run, indexed like DIR_LIST (cycled if there are more runs)
+B1_MARKERS   = [:circle, :rect, :utriangle, :diamond, :dtriangle, :pentagon, :hexagon,
+                :ltriangle, :rtriangle, :star5, :star4, :cross, :xcross]
+b1_marker(i) = B1_MARKERS[mod1(i, length(B1_MARKERS))]
+# categorical colours, assigned by position within the plotted subset so the
+# runs shown always get the most distinct ones (cycled beyond 10 runs)
+B1_COLORS    = ColorSchemes.tab10.colors
+b1_color(j)  = B1_COLORS[mod1(j, length(B1_COLORS))]
+CM.set_theme!(CM.theme_latexfonts())
+
+# Axis keywords shared by every B1 axis; `s` scales the font sizes (inset < 1).
+b1_axis_kw(; s = 1.0) = (
+    xminorticksvisible = true, yminorticksvisible = true,
+    xminorgridvisible = true, yminorgridvisible = true,                  # minor grid lines
+    xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),  # lighter than the major grid
+    xlabelsize = 20s, ylabelsize = 20s, xticklabelsize = 18s, yticklabelsize = 18s)
+b1_log_kw() = (xscale = log10, yscale = log10,
+    xticks = B1_I_TICKS, yticks = B1_B_TICKS,
+    xminorticks = MINOR_DECADE_TICKS, yminorticks = CM.IntervalsBetween(9))
+b1_lin_kw() = (xticks = 0:0.1:1.1, yticks = 0:0.1:1.0,       # major ticks every 0.1 (A, T)
+    xminorticks = CM.IntervalsBetween(5), yminorticks = CM.IntervalsBetween(5))
+
+"""
+    draw_B1!(ax, runs, scan, idx; log, markersize = 11, labels = true)
+
+Into the Makie axis `ax`: B1 of the runs `runs.dirs[idx]` (hollow markers, one
+shape per run from `B1_MARKERS`, outlined in a `B1_COLORS` colour, so
+overlapping points stay visible) and the calibration `scan`. With
+`log = true` points with I ≤ 0 or B1 ≤ 0 are dropped so they stay on log axes.
+"""
+function draw_B1!(ax, runs::NamedTuple, scan::NamedTuple, idx;
+                  log::Bool, markersize = 11, labels::Bool = true)
+    pos(x, y) = log ? ((x .> 0) .& (y .> 0)) : trues(length(x))
+    for (j, i) in enumerate(idx)
+        k = pos(runs.I[i], runs.B1[i])
+        CM.scatter!(ax, runs.I[i][k], runs.B1[i][k]; marker = b1_marker(i), markersize = markersize,
+            color = :transparent, strokecolor = b1_color(j), strokewidth = 1.5,   # hollow; strokewidth: outline thickness
+            label = labels ? B1_RUN_LABEL(j) : nothing)
+    end
+    k = pos(scan.I, scan.B1)
+    CM.lines!(ax, scan.I[k], scan.B1[k]; B1_CAL_LINE...,
+        label = labels ? "Calibration curve" : nothing)
+    return ax
+end
+
+b1_legend!(ax) = CM.axislegend(ax; position = :lt, labelsize = 16, nbanks = 1,
+    framevisible = false, backgroundcolor = :transparent,
+    patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
+
+"""
+    save_B1_fig(fig, name)
+
+With `SAVE_FIG`, save `fig` as `OUTDIR/<name>.<ext>` for every ext in `B1_FIG_EXTS`.
+"""
+function save_B1_fig(fig, name::AbstractString)
+    SAVE_FIG || return nothing
+    for ext in B1_FIG_EXTS
+        path = joinpath(OUTDIR, "$(name).$(ext)")
+        CM.save(path, fig)
+        println("saved ", path)
+    end
+end
+
+"""
+    plot_B1_subset(runs, scan_sub; idx = 1:6, log = true) -> CM.Figure
+
+B1 vs. SG current for the runs `runs.dirs[idx]`, with `scan_sub` — the
+calibration fitted to those same runs.
+`log = true`: log-log axes; `false`: linear axes from 0.
+"""
+function plot_B1_subset(runs::NamedTuple, scan::NamedTuple; idx = 1:6, log::Bool = true)
+    fig = CM.Figure(size = (1200, 600))
+    ax  = CM.Axis(fig[1, 1];
+        xlabel = "SG current (A)", ylabel = L"Magnetic field $B$ $(\mathrm{T})$",
+        b1_axis_kw()..., (log ? b1_log_kw() : b1_lin_kw())...)
+    draw_B1!(ax, runs, scan, idx; log = log)
+    if log
+        CM.xlims!(ax, B1_I_LIMS...)
+        CM.ylims!(ax, B1_B_LIMS...)
+    else
+        CM.xlims!(ax, B1_LIN_LIMS.I...)
+        CM.ylims!(ax, B1_LIN_LIMS.B...)
+    end
+    b1_legend!(ax)
+    return fig
+end
+
+"""
+    plot_B1_subset_inset(runs, scan_sub; idx = 1:6) -> CM.Figure
+
+The linear plot of [`plot_B1_subset`](@ref) with the log-log view as an inset in
+its lower-right corner (where B1(I) leaves the linear axes empty).
+"""
+function plot_B1_subset_inset(runs::NamedTuple, scan::NamedTuple; idx = 1:6)
+    fig = CM.Figure(size = (1200, 600))
+    ax  = CM.Axis(fig[1, 1];
+        xlabel = "SG current (A)", ylabel = L"Magnetic field $B$ $(\mathrm{T})$",
+        b1_axis_kw()..., b1_lin_kw()...)
+    draw_B1!(ax, runs, scan, idx; log = false)
+    CM.xlims!(ax, B1_LIN_LIMS.I...)
+    CM.ylims!(ax, B1_LIN_LIMS.B...)
+    b1_legend!(ax)
+
+    # inset: same grid cell, fixed fraction of it, anchored bottom-right; its tick
+    # labels sit outside its box, hence the margins in halign / valign
+    ins = CM.Axis(fig[1, 1];
+        width = CM.Relative(0.40), height = CM.Relative(0.45),
+        halign = 0.97, valign = 0.17,
+        backgroundcolor = :white,
+        xlabel = "SG current (A)", ylabel = L"B\ (\mathrm{T})",
+        b1_axis_kw(s = 0.7)..., b1_log_kw()...)
+    CM.translate!(ins.blockscene, 0, 0, 150)     # draw the inset above the main axis
+    draw_B1!(ins, runs, scan, idx; log = true, markersize = 7, labels = false)
+    CM.xlims!(ins, B1_I_LIMS...)
+    CM.ylims!(ins, B1_B_LIMS...)
+    return fig
+end
+
+SUBSET_IDX = 3:7        # indices into DIR_LIST, e.g. [1, 3, 5] or 7:13
+
+runs_sub     = subset_runs(runs, SUBSET_IDX);
+combined_sub = combine_fields(runs_sub; FIT_OPTS...);
+fit_summary(combined_sub; channels = (:B1,))
+scan_sub     = sample_fields(combined_sub; n = 1201, scale = :log, lo = 10.0e-3, hi = 1.05)
+
+b1_tag = "SG_B1vsI_$(DIR_LIST[first(SUBSET_IDX)])-$(DIR_LIST[last(SUBSET_IDX)])"
+for (j, i) in enumerate(SUBSET_IDX)          # legend key: which date each "Run j" is
+    println(B1_RUN_LABEL(j), " = ", DIR_LIST[i])
+end
+
+fig_B1_log = plot_B1_subset(runs, scan_sub; idx = SUBSET_IDX, log = true)
+display(fig_B1_log)
+save_B1_fig(fig_B1_log, b1_tag * "_loglog")
+
+fig_B1_lin = plot_B1_subset(runs, scan_sub; idx = SUBSET_IDX, log = false)
+display(fig_B1_lin)
+save_B1_fig(fig_B1_lin, b1_tag * "_linear")
+
+fig_B1_inset = plot_B1_subset_inset(runs, scan_sub; idx = SUBSET_IDX)
+display(fig_B1_inset)
+save_B1_fig(fig_B1_inset, b1_tag * "_inset")
 
 
 
@@ -1543,6 +1714,9 @@ end
 #
 #  Sources: SETUP.paths.qm and SETUP.paths.cqd_up
 # ══════════════════════════════════════════════════════════════════════════════
+
+TheoreticalSimulation.set_magnetic_field!(:calibration)       # back to the default (apparatus manual)
+@info "Magnetic-field model" mode = TheoreticalSimulation.magnetic_field_mode()              # which one is active
 
 # ── Quantum Mechanics ─────────────────────────────────────────────────────────
 JLD2_MyTools.summarize_meta_qm_jld2(SETUP.paths.qm)
