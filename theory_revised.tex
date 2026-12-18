@@ -11,7 +11,7 @@ For each model, we track $N_{\mathrm{MC}} \approx \num{e7}$ atoms from the oven 
 We reconstruct the simulated images from the atoms' arrival positions and extract the branch displacements from the peak positions in the corresponding intensity profiles.
 
 We model the atomic beam by sampling the initial positions and velocities of atoms emitted from the oven slit and retaining only those whose trajectories pass through the slit $\mathrm{S}_{1}$ (Fig.~\ref{fig:experimental_setup}).
-At the oven slit ($y=0$), we sample each atom's initial position, $\va{r}_{\mathrm{0}} = x_{\mathrm{0}}\,\vu{x} + z_{\mathrm{0}}\,\vu{z}$, uniformly over the aperture, $x_{\mathrm{0}} \in \left[-\tfrac{1}{2}h_{\mathrm{oven}}, \tfrac{1}{2}h_{\mathrm{oven}}\right]$ and $z_{\mathrm{0}} \in \left[-\tfrac{1}{2}w_{\mathrm{oven}}, \tfrac{1}{2}w_{\mathrm{oven}}\right]$,
+At the oven slit ($y=0$), we sample each atom's initial position, $\va{r}_{\mathrm{0}} = x_{\mathrm{0}}\,\vu{x} + z_{\mathrm{0}}\,\vu{z}$, uniformly over the aperture,  $-\tfrac{1}{2}h_{\mathrm{oven}} \le x_{\mathrm{0}} \le \tfrac{1}{2}h_{\mathrm{oven}}$ and $-\tfrac{1}{2}w_{\mathrm{oven}} \le z_{\mathrm{0}} \le \tfrac{1}{2}w_{\mathrm{oven}}$.
 For the effusive source, we sample the initial speed from the flux-weighted Maxwell--Boltzmann distribution at the oven temperature $T_{\mathrm{oven}}$ and the emission direction according to Lambert's cosine law~\cite{ste1920, ste1920a, Ramsey2022}.
 Appendix~\ref{app:v3-distribution} derives the speed and angular distributions.
 
