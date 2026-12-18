@@ -1,85 +1,94 @@
-\section{Theoretical modelling}\label{sec:theory}
+\section{Theoretical models}\label{sec:theory}
 
-We compare the measurements with two descriptions of how the atomic magnetic moment evolves in the inhomogeneous field of the magnet.
-The first is the standard quantum-mechanical description, in which the internal state follows the local field adiabatically: each atom remains in the Breit--Rabi eigenstate in which it enters the magnet, and its center of mass moves classically under the force $-\nabla E$, where $E$ is the energy of that eigenstate.
-More complete treatments of the coupled internal and translational dynamics support this description, whether they use unitary evolution~\cite{sculb1987, diao2001} or fluctuation-regulated quantum master equations~\cite{dasb2024}.
-The second is co-quantum dynamics (CQD)~\cite{wang2023, titgk2023, hetg2023}, in which the angle between the electron magnetic moment and the field evolves while the atom crosses the magnet, at a rate set by the additional parameter $k_{i}$.
-Both descriptions predict two branches with $m_{J} = \pm 1/2$, but they predict different branch displacements at low currents.
+We compare the measurements with two theoretical descriptions of the Stern--Gerlach deflection: the standard adiabatic quantum-mechanical description (Section~\ref{sec:standard-model}) and co-quantum dynamics (CQD)~\cite{wang2023, hetg2023, titgk2023} (Section~\ref{sec:cqd}).
+In the standard description, each atom's internal state follows the local magnetic field adiabatically as the atom traverses the magnet.
+In CQD, the electron magnetic moment reorients relative to the local field at a finite rate.
+Both descriptions predict that the magnet splits the atomic beam into the $m_{J}=\pm 1/2$ branches, but they predict different branch displacements at low magnet currents.
 
-To compare the two-branch picture of Section~\ref{sec:setup} quantitatively with the measured profiles, we simulate the trajectories of $N_{\mathrm{MC}} \approx \num{e7}$ atoms from the oven to the detection plane with a Monte Carlo method.
-The two models differ only in the motion along $z$ inside the magnet, which is treated in Sections~\ref{sec:standard-model} and~\ref{sec:cqd}.
-The initial conditions, the description of the field and the conversion of trajectories into profiles, described below, are the same for both.
+We use a common Monte Carlo framework to predict the branch displacements for both theoretical models, from the simulation of atomic trajectories to the reconstruction and analysis of the resulting images.
+The simulations use the same initial conditions, magnetic-field approximation, and image-processing procedure, and differ only in how they describe the atomic motion along $z$ inside the magnet.
+For each model, we track $N_{\mathrm{MC}} \approx \num{e7}$ atoms from the oven to the detection plane.
+We reconstruct the simulated images from the atoms' arrival positions and extract the branch displacements from the peak positions in the corresponding intensity profiles.
 
-The initial conditions of each atom are drawn from the geometry and temperature of the effusive source.
-Each atom starts in the oven-exit plane $y = 0$ at a position $\va{r}_{\mathrm{s}} = x_{\mathrm{s}}\,\vu{x} + z_{\mathrm{s}}\,\vu{z}$, sampled uniformly over the oven aperture,
+We model the atomic beam by sampling the initial positions and velocities of atoms emitted from the oven slit and retaining only those whose trajectories pass through the slit $\mathrm{S}_{1}$ (Fig.~\ref{fig:experimental_setup}).
+At the oven slit ($y=0$), we sample each atom's initial position, $\va{r}_{\mathrm{0}} = x_{\mathrm{0}}\,\vu{x} + z_{\mathrm{0}}\,\vu{z}$, uniformly over the aperture, $x_{\mathrm{0}} \in \left[-\tfrac{1}{2}h_{\mathrm{oven}}, \tfrac{1}{2}h_{\mathrm{oven}}\right]$ and $z_{\mathrm{0}} \in \left[-\tfrac{1}{2}w_{\mathrm{oven}}, \tfrac{1}{2}w_{\mathrm{oven}}\right]$,
+For the effusive source, we sample the initial speed from the flux-weighted Maxwell--Boltzmann distribution at the oven temperature $T_{\mathrm{oven}}$ and the emission direction according to Lambert's cosine law~\cite{ste1920, ste1920a, Ramsey2022}.
+Appendix~\ref{app:v3-distribution} derives the speed and angular distributions.
+
+In both models, we use a top-hat approximation for the SG magnet and restrict the magnetic force to the $z$ direction, so that the motion along $x$ and $y$ remains uniform throughout the flight.
+Within the magnet, $\ell_{1}+\ell_{2} \le y \le \ell_{1}+\ell_{2}+\ell_{\mathrm{SG}}$, we treat the effective magnetic-field magnitude $B$ and its gradient ${G}$ along $z$ as independent of $y$ and evaluate both on the symmetry plane $x=0$ (Fig.~\ref{fig:experimental_setup}).
+We set both quantities to zero outside this interval.
+The velocity components thus retain their initial values, $v_{x}=v_{0x}$ and $v_{y}=v_{0y}$, so the $x$ coordinate at the detection plane $y_{D}=L_{\mathrm{tot}}$ is
 \begin{equation}
-    x_{\mathrm{s}} \in \left[-\tfrac{1}{2}\delta x_{\mathrm{oven}}, \tfrac{1}{2}\delta x_{\mathrm{oven}}\right], \qquad
-    z_{\mathrm{s}} \in \left[-\tfrac{1}{2}\delta z_{\mathrm{oven}}, \tfrac{1}{2}\delta z_{\mathrm{oven}}\right].
+    x_{D} = x_{\mathrm{0}} + \frac{v_{0x}}{v_{0y}}\, L_{\mathrm{tot}},
 \end{equation}
-Its speed is drawn from the flux-weighted Maxwell--Boltzmann distribution at $T_{\mathrm{oven}}$ and its direction from Lambert's cosine law, as appropriate for an effusive source~\cite{ste1920, ste1920a, Ramsey2022}; details are given in Appendix~\ref{app:v3-distribution}.
-Atoms that do not pass through the slit $\mathrm{S}_{1}$ are discarded.
+which is model-independent.
 
-The field of the magnet is described in the simplest form consistent with the geometry of the pole pieces.
-We model the magnet with hard edges: $B_{z}$ and $\mathcal{G}$ are constant for $\ell_{1}+\ell_{2} \le y \le \ell_{1}+\ell_{2}+\ell_{\mathrm{SG}}$ and zero elsewhere (Fig.~\ref{fig:experimental_setup}).
-We evaluate the field and the gradient on the symmetry plane $x = 0$ and neglect their dependence on $x$, including the force component along $x$.
-With no force along $x$ and $y$, the velocity components $v_{x} = v_{0x}$ and $v_{y} = v_{0y}$ remain constant, and an atom reaches the detection plane $y_{D} = L_{\mathrm{tot}}$ at
+We reconstruct a simulated image for each branch and extract its displacement using the same peak-finding procedure as for the experimental data (Section~\ref{sec:analysis}).
+We construct the simulated camera image by counting the atoms whose arrival coordinates $(x_{D},z_{D})$ fall within each camera pixel, with $z_{D}$ determined by the respective model.
+
+\subsection{Standard adiabatic quantum model}\label{sec:standard-model}
+
+In the standard quantum mechanical model, we treat the internal dynamics of the $^{39}\mathrm{K}$ atoms adiabatically and their center-of-mass motion classically.
+Related studies have treated the coupled internal and translational dynamics using unitary evolution~\cite{sculb1987, diao2001} and fluctuation-regulated quantum master equations~\cite{dasb2024}.
+We represent the incident beam as an incoherent mixture of the eight ground-state hyperfine sublevels $\ket{F,m_{F}}$ in the $F=1$ and $F=2$ manifolds.
+Because the ground-state hyperfine splitting is much smaller than the thermal energy $k_{\mathrm{B}}T_{\mathrm{oven}}$, we assign each sublevel a statistical weight of $1/8$.
+
+We assume adiabatic evolution throughout the flight.
+Each atom follows the Breit--Rabi eigenstate adiabatically connected to its initial hyperfine sublevel.
+The top-hat approximation applies only to the translational motion, and we assume adiabatic evolution of the internal state through both fringe fields.
+As the field rises at the magnet entrance, the initial sublevel evolves continuously into the field-dependent eigenstate with energy $E_{F,m_{F}}(B)$ (Appendix \ref{app:qm}).
+In the absence of nonadiabatic (Majorana) transitions, each state retains its initial statistical weight of $1/8$.
+As the field vanishes at the magnet exit, the atom returns to its initial hyperfine sublevel and propagates freely to the detection plane.
+
+Inside the magnet, we approximate the acceleration along $z$ as constant for a given initial hyperfine sublevel and magnet current $I_{\mathrm{SG}}$.
+The Breit--Rabi energy depends on position through $B$, yielding the force along $z$ as
+$-\partial E_{F,m_{F}}/\partial z
+= \mu_{F,m_{F}}{G}$, where the effective magnetic moment of the corresponding eigenstate $\mu_{F,m_{F}} =
+    -\left.\pdv*{E_{F,m_{F}}}{B}\right.$ and the gradient ${G}=\partial B/\partial z$.
+For each current, we evaluate the effective magnetic moment at the nominal field $B(I_{\mathrm{SG}})$ and take ${G}$ to be constant within the magnet.
+The resulting equation of motion for an atom of mass $M$ is
 \begin{equation}
-    x_{D} = x_{\mathrm{s}} + \frac{v_{0x}}{v_{0y}}\, L_{\mathrm{tot}}.
-\end{equation}
-
-The simulated trajectories are converted into branch displacements in the same way as the measured images.
-For each branch, the arrival coordinates $(x_{D}, z_{D})$, with $z_{D}$ given by the model, are binned on the pixel grid of the camera to form a simulated image.
-We reduce each image to a profile along $z$ by averaging over $x$, as for the measured images (Fig.~\ref{fig:experimental_images}), and convolve it with the kernel $\mathcal{H}$ of Section~\ref{sec:analysis}.
-From the convolved profiles we extract the branch positions with the same spline procedure as for the data.
-Unlike the measured positions, they need no reference: the source, the slits and the field are centered on $z = 0$, so the undeflected beam is centered there by construction, and the extracted positions are directly the simulated displacements $\delta z_{+}^{\mathrm{sim}}$ and $\delta z_{-}^{\mathrm{sim}}$.
-Apart from this reference, data and simulation go through the same pixelization, binning and peak extraction, so the remaining differences come from the models.
-
-
-\subsection{Standard model: adiabatic evolution}\label{sec:standard-model}
-
-The standard model rests on the assumption that the internal state of the atom follows the field adiabatically as the atom passes from the field-free region into the magnet.
-Because the hyperfine splitting is much smaller than $k_{\mathrm{B}} T_{\mathrm{oven}}$, the eight ground sublevels $\ket{F, m_{F}}$ of $^{39}\mathrm{K}$ ($F = 1, 2$) are equally populated in the oven, and each atom is assigned one of them with equal probability.
-Under the adiabatic assumption, the atom enters the magnet in the Breit--Rabi eigenstate connected to its initial sublevel, with energy $E_{F,m_{F}}(B)$, and remains in it throughout its passage.
-Its deflection is therefore that of a classical particle with a fixed magnetic moment.
-
-The force on the atom follows from the field dependence of this energy.
-Since $E_{F,m_{F}}$ depends on position only through $B$, the motion along $z$ inside the magnet obeys
-\begin{equation}
-    \dv[2]{z}{t} = \frac{\mu_{F,m_{F}}}{M}\,\mathcal{G},
-    \qquad
-    \mu_{F,m_{F}} = -\pdv{E_{F,m_{F}}}{B}\bigg|_{B = B_{z}(I_{\mathrm{SG}})},
+    \dv[2]{z}{t} = \frac{\mu_{F,m_{F}}}{M}\,{G} .
     \label{eq:eom-standard}
 \end{equation}
-where $M$ is the atomic mass and $\mu_{F,m_{F}}$ is the effective magnetic moment of the sublevel.
-The effective moment depends on the current through $B_{z}$.
-At fields small compared with $B_{\mathrm{hfs}} = \Delta E_{\mathrm{hfs}} / [(g_{J} - g_{I})\mu_{\mathrm{B}}] \approx \SI{16.5}{\milli\tesla}$, it is proportional to $g_{F} m_{F}$; at large fields it approaches $\mp\mu_{\mathrm{B}}$ for $m_{J} = \pm 1/2$, so all sublevels of one branch acquire the same moment.
-In the hard-edge model, $B_{z}$ and $\mathcal{G}$ are constant inside the magnet, and so is the acceleration.
 
-The arrival coordinates then follow in closed form.
-Integrating Eq.~\eqref{eq:eom-standard} over the transit time $\ell_{\mathrm{SG}}/v_{0y}$ through the magnet and adding the free drift over $\ell_{3}$ to the detection plane gives
+As the magnetic field magnitude increases, the electronic and nuclear angular momenta progressively decouple, and the effective magnetic moments of the eight sublevels group according to $m_{J}=\pm 1/2$.
+The characteristic field scale for this crossover is $B_{\mathrm{hfs}} \approx \SI{16.5}{\milli\tesla}$ (Appendix~\ref{app:qm}).
+In the weak-field regime ($B \ll B_{\mathrm{hfs}}$), the moments depend on $F$ and $m_{F}$ through $\mu_{F,m_{F}} \approx \hbar\gamma_{F}m_{F}$.
+In the hyperfine Paschen--Back regime ($B \gg B_{\mathrm{hfs}}$), they approach $\hbar\gamma_{e}m_{J}$, up to a nuclear correction of relative order $10^{-4}$.
+The four sublevels associated with each value of $m_{J}$ therefore experience nearly identical forces and form one spatial branch.
+
+% Being revised by KT
+The analytical solution for the atomic trajectories relates the Stern--Gerlach deflection to the magnetic sublevel, coil current and longitudinal velocity, and accounts for the asymmetric tails of the measured profiles.
+Since the acceleration is constant inside the magnet and vanishes in the drift region, integrating Eq.~\eqref{eq:eom-standard} over the transit time $\ell_{\mathrm{SG}}/v_{0y}$ and accounting for the subsequent free propagation over $\ell_{3}$ gives the position and velocity along $z$ at the detection plane,
 \begin{equation}
-    z_{D} = z_{\mathrm{s}} + \frac{v_{0z}}{v_{0y}}\, L_{\mathrm{tot}} + \frac{\mu_{F,m_{F}}\mathcal{G}}{2M}\,\frac{\ell_{\mathrm{SG}}\left(\ell_{\mathrm{SG}} + 2\ell_{3}\right)}{v_{0y}^{2}},
+    z_{D} = z_{0} + \frac{v_{0z}}{v_{0y}}\, L_{\mathrm{tot}}
+          + \frac{\mu_{F,m_{F}}{G}}{2M}\,
+            \frac{\ell_{\mathrm{SG}}\left(\ell_{\mathrm{SG}} + 2\ell_{3}\right)}{v_{0y}^{2}},
     \qquad
-    v_{Dz} = v_{0z} + \frac{\mu_{F,m_{F}}\mathcal{G}}{M}\,\frac{\ell_{\mathrm{SG}}}{v_{0y}}.
+    v_{Dz} = v_{0z} + \frac{\mu_{F,m_{F}}{G}}{M}\,\frac{\ell_{\mathrm{SG}}}{v_{0y}}.
     \label{eq:detector-standard}
 \end{equation}
-The first two terms describe the straight-line motion of the undeflected atom, and the last term is the deflection.
-The deflection scales as $1/v_{0y}^{2}$, which produces the tails toward large $|z|$ from slow atoms seen in Fig.~\ref{fig:experimental_images}.
+The first two terms in $z_{D}$ give the arrival position of an undeflected atom, while the third represents the Stern--Gerlach deflection.
+For a given magnetic sublevel, the deflection depends on the coil current only through the product $\mu_{F,m_{F}}{G}$ and scales as $1/v_{0y}^{2}$.
+Atoms with lower longitudinal velocities therefore undergo larger deflections, producing the tails extending toward large $|z|$ in the measured profiles (Fig.~\ref{fig:experimental_images}).
 
-The essential assumption of the standard model is therefore the adiabatic one: the effective moment $\mu_{F,m_{F}}$ is fixed when the atom enters the field and stays constant along the trajectory.
-The co-quantum dynamics (CQD) model described next instead follows the orientation of the electron moment relative to the field as the atom crosses the magnet.
+The standard model thus rests on the assumption that each atom adiabatically follows the Breit--Rabi eigenstate associated with its initial hyperfine sublevel throughout its passage through the magnet.
+Under the field approximations adopted here, this yields a constant effective magnetic moment $\mu_{F,m_{F}}$ determined solely by the initial sublevel and the coil current $I_{\mathrm{SG}}$.
+In Section~\ref{sec:cqd}, we introduce co-quantum dynamics (CQD), which describes how the orientation of the electron magnetic moment relative to the magnetic field evolves during the atomic transit, giving rise to a time-dependent magnetic force.
 
 
 \subsection{Co-quantum dynamics}\label{sec:cqd}
 
-Co-quantum dynamics (CQD) describes how the electron magnetic moment $\va{\mu}_{e}$ evolves as it interacts with the external magnetic field~\cite{wang2023, titgk2023, hetg2023}.
-In CQD, the atom is not assigned an effective moment when it enters the field.
-Instead, $\va{\mu}_{e}$ makes an angle with the field, and this angle evolves while the atom crosses the magnet, under equations of motion that also involve the nuclear magnetic moment $\va{\mu}_{n}$.
-CQD was proposed as a model for the collapse of the electron spin of alkali atoms in an external magnetic field.
-Here we use it to compute the deflection that results from this evolving angle.
+In co-quantum dynamics (CQD), the atomic deflection results from the continuous reorientation of the electron magnetic moment $\va{\mu}_{e}$ during the transit through the magnet.
+The orientation of $\va{\mu}_{e}$ evolves through its interaction with the external magnetic field and the nuclear magnetic moment $\va{\mu}_{n}$~\cite{wang2023, titgk2023, hetg2023}.
+Although its magnitude $\mu_{e}$ remains constant, its projection onto the quantization axis changes with time, giving rise to a time-dependent magnetic force.
+CQD was originally proposed to describe the dynamical process by which the electron magnetic moment approaches one of its two possible orientations relative to the field.
+Here, we extend this description to calculate the atomic deflection accumulated during that process in the Stern--Gerlach experiment.
 
-The deflection in CQD is set by the orientation of the electron moment relative to the field.
-We write the electron moment in spherical coordinates,
+The instantaneous acceleration along $z$ is determined by the projection of the electron magnetic moment onto the magnetic field.
+In spherical coordinates, the electron magnetic moment is
 \begin{equation}
     \va{\mu}_{e} = \mu_{e} \left(
         \sin\theta_{e}\cos\phi_{e}\,\vu{x}
@@ -87,52 +96,99 @@ We write the electron moment in spherical coordinates,
       + \cos\theta_{e}\,\vu{z} \right),
     \label{eq:mu-spherical}
 \end{equation}
-where the polar angle $\theta_{e}$ is measured from the field direction $\vu{z}$.
-Only the projection of the moment on the field contributes to the force along $z$, so that
+where $\theta_{e}$ and $\phi_{e}$ are the polar and azimuthal angles, respectively, with the polar axis along the magnetic field.
+The rapid precession of $\va{\mu}_{e}$ about the field averages its transverse components to zero, leaving the equation of motion
 \begin{equation}
-    \dv[2]{z}{t} = \frac{\mu_{e}\,\mathcal{G}}{M}\,\cos\theta_{e}(t),
+    \dv[2]{z}{t} = \frac{\mu_{e}{G}}{M}\,
+    \cos\theta_{e}(t).
     \label{eq:eom-cqd}
 \end{equation}
-and the deflection depends on how $\theta_{e}$ evolves; the azimuthal angle $\phi_{e}$ does not enter.
+For a given coil current, the time dependence of the magnetic force is therefore governed entirely by the evolution of $\theta_{e}$.
 
-The evolution of $\theta_{e}$ combines a fast precession with a slow change of the polar angle.
-In CQD, $\va{\mu}_{e}$ precesses about the field and, on a slower time scale, turns towards or against it at a rate set by the dimensionless induction parameter $k_{i}$.
-This separation of time scales holds when the applied field is much stronger than the fields $B_{e}$ and $B_{n}$ produced by the electron and nuclear moments~\cite{wang2023}.
-The CQD equations then have the asymptotic solution
+The applied magnetic field and the dimensionless induction parameter $k_{i}$ set the characteristic rate of reorientation, while the initial polar angles of the electron and nuclear magnetic moments determine which branch the atom joins.
+For $B\gg B_{e},B_{n}$, where $B_{e}$ and $B_{n}$ are the fields generated by the electron and nuclear magnetic moments, respectively, and assuming negligible variation of the nuclear polar angle during the transit, the CQD equations admit the asymptotic solution~\cite{wang2023}
 \begin{equation}
     \theta_{e}(t) = 2\arctan\!\left[
         \tan\!\left(\sfrac{\theta_{e,0}}{2}\right)
-        \exp\!\left(-\kappa_{\omega}\, t\right)
+        \ee^{-\kappa_{\omega}(t-t_{\mathrm{in}})}
     \right],
     \qquad
-    \kappa_{\omega} = \sgn\!\left(\theta_{n,0}-\theta_{e,0}\right) k_{i} \abs{\omega_{B}},
+    \kappa_{\omega} =
+    \sgn\!\left(\theta_{n,0}-\theta_{e,0}\right)
+    k_{i}\abs{\omega_{B}},
     \label{eq:cqd-theta}
 \end{equation}
-where $t = 0$ is the time at which the atom enters the magnet, $\theta_{e,0}$ and $\theta_{n,0}$ are the polar angles of the electron and nuclear moments at that time, and $\omega_{B} = \abs{\gamma_{e}} B_{z}$ is the Larmor frequency, with $\gamma_{e}$ the electron gyromagnetic ratio.
-The sign of $\theta_{n,0}-\theta_{e,0}$ decides whether $\va{\mu}_{e}$ turns towards the field ($\theta_{e} \to 0$) or against it ($\theta_{e} \to \pi$), and hence which branch the atom joins.
+where $\omega_{B}=\abs{\gamma_{e}}B$ is the electron Larmor angular frequency and $\theta_{e,0}$ and $\theta_{n,0}$ are the polar angles of the electron and nuclear magnetic moments at the magnet entrance.
+Equation~\eqref{eq:cqd-theta} applies over the interval $t_{\mathrm{in}}\leq t\leq t_{\mathrm{out}}$, with $t_{\mathrm{in}}=(\ell_{1}+\ell_{2})/v_{0y}$ and $t_{\mathrm{out}}=t_{\mathrm{in}}+\ell_{\mathrm{SG}}/v_{0y}$.
+For $\theta_{n,0}>\theta_{e,0}$, the electron magnetic moment turns towards the field ($\theta_{e}\to 0$), whereas for $\theta_{n,0}<\theta_{e,0}$ it turns away from the field ($\theta_{e}\to\pi$).
+These two cases correspond to the $m_{J}=-1/2$ and $m_{J}=+1/2$ branches, respectively.
 
-The initial polar angles are sampled from the state in which the atoms leave the oven.
-At $T_{\mathrm{oven}}$, the thermal energy $k_{\mathrm{B}} T_{\mathrm{oven}}$ is much larger than the hyperfine splitting, so the atoms leave the oven in a maximally mixed state of the eight ground sublevels, the same equal-population state assumed in the standard model.
-This state is invariant under rotations and singles out no direction, so in CQD the initial orientations of $\va{\mu}_{e}$ and $\va{\mu}_{n}$ are isotropic and independent.
-For each atom, the Monte Carlo sampling therefore provides, in addition to the initial position and velocity, a pair of polar angles $\theta_{e,0}$ and $\theta_{n,0}$, drawn independently from $p(\theta) = \tfrac{1}{2}\sin\theta$ on $[0, \pi]$, that is, with $\cos\theta$ uniform on $[-1, 1]$.
-With these initial conditions fixed, the induction parameter $k_{i}$ is the only free parameter of the CQD model, and we determine it by fitting the CQD prediction for $\delta z_{-}$ to the measured displacements.
+We model the unpolarized atomic beam by assigning independent, isotropically distributed initial orientations to the electron and nuclear magnetic moments, leaving $k_{i}$ as the only adjustable parameter of the CQD dynamics.
+In addition to its initial position and velocity, each simulated atom is assigned two polar angles $\theta_{e,0}$ and $\theta_{n,0}$ sampled independently from the probability density
+\begin{equation}
+    p(\theta)=\frac{1}{2}\sin\theta,
+    \qquad 0\leq\theta\leq\pi,
+\end{equation}
+equivalent to sampling $\cos\theta$ uniformly on $[-1,1]$.
+We determine $k_{i}$ by fitting the predicted displacement $\delta z_{-}$ to the experimental measurements.
 
-As in the standard model, the arrival coordinates follow in closed form.
-Integrating Eq.~\eqref{eq:eom-cqd} with Eq.~\eqref{eq:cqd-theta} over the transit time $\ell_{\mathrm{SG}}/v_{0y}$ through the magnet and adding the free drift over $\ell_{3}$ gives
+The asymptotic solution for $\theta_{e}(t)$ yields closed-form expressions for the position and velocity of each atom at the detection plane that account for the continuous variation of the magnetic force during the transit.
+Integrating Eq.~\eqref{eq:eom-cqd} with the angular evolution given by Eq.~\eqref{eq:cqd-theta} over the transit time $\Delta t_{\mathrm{SG}}=\ell_{\mathrm{SG}}/v_{0y}$ and accounting for the subsequent free propagation over $\ell_{3}$ gives
 \begin{equation}
     \begin{aligned}
-        z_{D} &= z_{\mathrm{s}} + \frac{v_{0z}}{v_{0y}}\, L_{\mathrm{tot}} + \frac{\mu_{e}\mathcal{G}}{2M}\,\frac{\ell_{\mathrm{SG}}\left(\ell_{\mathrm{SG}} + 2\ell_{3}\right)}{v_{0y}^{2}} \\
-        &\quad + \frac{\mu_{e}\mathcal{G}}{M\kappa_{\omega}}\,\frac{\ell_{\mathrm{SG}}}{v_{0y}} \left[ \ln\cos^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right)
-        + \frac{\ell_{3}}{\ell_{\mathrm{SG}}} \ln\!\left( \cos^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) + \ee^{-2\kappa_{\omega}\ell_{\mathrm{SG}}/v_{0y}} \sin^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right) \right] \\
-        &\quad + \frac{\mu_{e}\mathcal{G}}{2M\kappa_{\omega}^{2}} \left[ \polylog_{2}\!\left( -\ee^{-2\kappa_{\omega}\ell_{\mathrm{SG}}/v_{0y}} \tan^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right) - \polylog_{2}\!\left( -\tan^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right) \right],
+        z_{D} &= z_{0} + \frac{v_{0z}}{v_{0y}}\,L_{\mathrm{tot}}
+               + \frac{\mu_{e}G}{2M}\,
+                 \Delta t_{\mathrm{SG}}
+                 \left(\Delta t_{\mathrm{SG}}+
+                 \frac{2\ell_{3}}{v_{0y}}\right) \\
+        &\quad + \frac{\mu_{e}G}{M\kappa_{\omega}}\,
+          \Delta t_{\mathrm{SG}}
+          \left[ \ln\cos^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right)
+          + \frac{\ell_{3}}{\ell_{\mathrm{SG}}}
+            \ln\!\left( \cos^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right)
+            + \ee^{-2\kappa_{\omega}\Delta t_{\mathrm{SG}}}
+              \sin^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right) \right] \\
+        &\quad + \frac{\mu_{e}G}{2M\kappa_{\omega}^{2}}
+          \left[ \polylog_{2}\!\left(
+                 -\ee^{-2\kappa_{\omega}\Delta t_{\mathrm{SG}}}
+                 \tan^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right)
+               - \polylog_{2}\!\left(
+                 -\tan^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right)
+          \right],
     \end{aligned}
     \label{eq:cqd-detector}
 \end{equation}
 and
 \begin{equation}
-    v_{Dz} = v_{0z} + \frac{\mu_{e}\mathcal{G}}{M}\,\frac{\ell_{\mathrm{SG}}}{v_{0y}} + \frac{\mu_{e}\mathcal{G}}{M\kappa_{\omega}} \ln\!\left( \cos^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) + \ee^{-2\kappa_{\omega}\ell_{\mathrm{SG}}/v_{0y}} \sin^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right) \right),
+    \begin{aligned}
+        v_{Dz} &= v_{0z}
+        + \frac{\mu_{e}G}{M}\,\Delta t_{\mathrm{SG}} \\
+        &\quad + \frac{\mu_{e}G}{M\kappa_{\omega}}
+        \ln\!\left(
+        \cos^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right)
+        + \ee^{-2\kappa_{\omega}\Delta t_{\mathrm{SG}}}
+        \sin^{2}\!\left(\sfrac{\theta_{e,0}}{2}\right)
+        \right),
+    \end{aligned}
     \label{eq:cqd-detector-v}
 \end{equation}
-where $\polylog_{2}$ is the dilogarithm.
-The first three terms of $z_{D}$ are the free flight and the deflection of a moment $\mu_{e}$ aligned with the field; the remaining terms are the additional displacement that arises because the moment turns at a finite rate.
-In the limit $k_{i} \to \infty$, the moment turns at once to $\theta_{e} = 0$ or $\pi$, and Eq.~\eqref{eq:cqd-detector} reduces to the result for a fixed moment $+\mu_{e}$ or $-\mu_{e}$, the high-field limit of the standard model.
+where $\polylog_{2}$ denotes the dilogarithm.
+
+The contribution of the finite reorientation time to the atomic deflection depends on the ratio of the transit time through the magnet to the characteristic reorientation time of the electron magnetic moment.
+The first three terms in Eq.~\eqref{eq:cqd-detector} give the arrival position of an atom with a magnetic moment $\mu_{e}$ permanently aligned with the field, as in Eq.~\eqref{eq:detector-standard}.
+The remaining terms account for the evolution of the magnetic moment during the transit.
+From Eq.~\eqref{eq:cqd-theta}, the characteristic collapse, or reorientation, time is $\tau_{\mathrm{CQD}}=1/(k_{i}\abs{\gamma_{e}}B)$, so that the dimensionless ratio governing the extent of reorientation is
+\begin{equation}
+    \frac{\Delta t_{\mathrm{SG}}}{\tau_{\mathrm{CQD}}}
+    = \abs{\kappa_{\omega}}\Delta t_{\mathrm{SG}}
+    = k_{i}\abs{\gamma_{e}}B\,
+    \frac{\ell_{\mathrm{SG}}}{v_{0y}}.
+    \label{eq:cqd-timescale-ratio}
+\end{equation}
+Thus, for a given $k_{i}$ and initial orientation, stronger magnetic fields and lower longitudinal velocities allow the electron magnetic moment to approach its limiting orientation more closely before leaving the magnet.
+
+The relative magnitudes of these two time scales determine whether the atomic deflection approaches the fixed-moment prediction or remains sensitive to the dynamics of reorientation.
+For $\Delta t_{\mathrm{SG}}\gg\tau_{\mathrm{CQD}}$, the electron magnetic moment approaches its limiting orientation early in the transit for most initial orientations.
+In the limit $\Delta t_{\mathrm{SG}}/\tau_{\mathrm{CQD}}\to\infty$, Eqs.~\eqref{eq:cqd-detector} and \eqref{eq:cqd-detector-v} reduce to Eq.~\eqref{eq:detector-standard} with a fixed magnetic moment $\pm\mu_{e}$, corresponding to the electronic contribution in the hyperfine Paschen--Back limit.
+For $\Delta t_{\mathrm{SG}}\lesssim\tau_{\mathrm{CQD}}$, the electron magnetic moment can leave the magnet before reaching its limiting orientation, and its evolution throughout the transit determines the accumulated deflection.
+Since $\tau_{\mathrm{CQD}}$ increases as the applied field decreases, the weak-field regime is particularly sensitive to the finite reorientation time.
