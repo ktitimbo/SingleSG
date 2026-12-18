@@ -1,0 +1,56 @@
+\section{Results}\label{sec:results}
+
+
+
+At low magnetic fields, the standard adiabatic quantum mechanical model systematically overestimates the measured displacement of the $m_J=-1/2$ branch, whereas co-quantum dynamics (CQD) reproduces the measurements across the full range of currents.
+Figure~\ref{fig:peak_position_vs_current} shows the displacement $\delta z_{-}$, extracted from the $F=1$ fluorescence images (Section~\ref{sec:analysis}), as a function of the Stern--Gerlach current $I_{\mathrm{SG}}$ for a single experimental run, together with the fits obtained from both models.
+The displacement increases monotonically with current, a trend reproduced by both models.
+Their predictions nearly coincide above approximately \SI{500}{\milli\ampere} but diverge as the current decreases.
+For this run, the CQD fit yields an induction parameter $k_i = \num[uncertainty-mode=separate]{1.8(1)e-6}$.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/20261112_vsI.pdf}
+    \caption{\textbf{Displacement of the $m_J=-1/2$ branch as a function of the Stern--Gerlach current.}
+    Open circles denote the measured displacement $\delta z_{-}$ of the $F=1$ fluorescence peak relative to the zero-current reference position for a single experimental run.
+    Error bars represent the uncertainties $\sigma_z$ defined in Eq.~\eqref{eq:position-uncertainty}, which combine the standard error of the peak positions with the pixel contribution $\sigma_{\mathrm{pix}}$.
+    The blue dashed and red solid curves show the fits obtained from the standard adiabatic quantum mechanical model and CQD, respectively, with $k_i=1.8\times10^{-6}$ for the latter.
+    Both axes are logarithmic.}
+    \label{fig:peak_position_vs_current}
+\end{figure}
+
+The standard model overestimates the displacement by as much as 34\% at low currents, whereas the fractional deviation of CQD remains within approximately $\pm5\%$ throughout the scan.
+The upper panel of Fig.~\ref{fig:relerr_collapse} shows the fractional deviations of both models from the measured displacements.
+The largest discrepancy for the standard model occurs near \SI{30}{\milli\ampere} and decreases to approximately 2\% at \SI{200}{\milli\ampere}.
+Above \SI{500}{\milli\ampere}, the residuals of the two models exhibit nearly identical point-to-point fluctuations.
+
+Within CQD, the reduced displacement at low fields arises from the finite time required for the electron magnetic moment to align with the applied field.
+The standard adiabatic model already accounts for the progressive decoupling of the electronic and nuclear angular momenta through the field dependence of the Breit--Rabi magnetic moments.
+The discrepancy therefore persists even when the transition to the hyperfine Paschen--Back regime is included.
+In CQD, atoms associated with the $m_J=-1/2$ branch undergo a continuous reorientation of the electron magnetic moment towards the field, $\theta_e\to0$, during their passage through the magnet.
+Until the moment aligns, its projection along the field is smaller than its asymptotic value, reducing the magnetic force and hence the accumulated transverse impulse.
+As the field increases, alignment occurs earlier in the transit, and the predictions of the two models converge.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/20261112_relerr_cycles.png}
+    \caption{\textbf{Fractional deviations from the measured displacements and characteristic timescales of CQD.}
+    \textcolor{red}{Generate the figure again with fixed y label: characteristic transient time and \(\tau_{CQD}\)}
+    \textbf{Upper panel,} fractional deviation
+    $(\delta z^{\mathrm{sim}}_{-}-\delta z^{exp}_{-})
+    /\delta z^{exp}_{-}$
+    as a function of the Stern--Gerlach current for the standard adiabatic quantum mechanical model (blue squares) and CQD (red circles).
+    Positive values indicate an overestimate of the measured displacement.
+    The dashed line marks zero deviation.
+    \textbf{Lower panel,} ratio of the characteristic transit time $\Delta t_{\mathrm{SG}}$ through the magnet to the CQD collapse time $\tau_{\mathrm{c}}$, calculated using the fitted induction parameter $k_i$.
+    The dashed line marks $\Delta t_{\mathrm{SG}}=\tau_{\mathrm{c}}$, reached near \SI{36}{\milli\ampere}.}
+    \label{fig:relerr_collapse}
+\end{figure}
+
+The largest discrepancy between the standard model and the measurements occurs where the CQD collapse time is comparable to the transit time through the magnet.
+To quantify this correspondence, we define a characteristic transit time $\Delta t^{\mathrm{char}}_{\mathrm{SG}}=\ell_{\mathrm{SG}}/\bar{v}_y$, where $\bar{v}_y$ is the mean longitudinal velocity of the atoms reaching the detection plane.
+The CQD collapse time $\tau_{\mathrm{CQD}}=1/(k_i\abs{\omega_B})$ is the time over which $\tan(\theta_e/2)$ decreases by a factor of $\ee$, according to Eq.~\eqref{eq:cqd-theta}.
+The ratio $\Delta t^{\mathrm{char}}_{\mathrm{SG}}/\tau_{\mathrm{CQD}}$ reaches unity near \SI{36}{\milli\ampere} and increases to approximately 30 at \SI{1.0}{\ampere} (Fig.~\ref{fig:relerr_collapse}, lower panel).
+When $\Delta t_{\mathrm{SG}}\sim\tau_{\mathrm{c}}$, the reorientation of the electron magnetic moment occupies a substantial fraction of the transit.
+Because the angle attained after one collapse time depends on the initial orientation $\theta_{e,0}$, the equality of the two timescales marks a crossover rather than complete alignment of the ensemble.
+For $\Delta t_{\mathrm{SG}}\gg\tau_{\mathrm{CQD}}$, the moment aligns early in the transit, and the deflection approaches that of an atom with a fixed, field-aligned magnetic moment.
