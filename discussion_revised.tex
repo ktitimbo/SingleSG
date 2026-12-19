@@ -1,0 +1,129 @@
+\section{Discussion}\label{sec:discussion}
+
+% =====================================================================
+% Structure
+%   1. Main finding and the two descriptions compared
+%   2. Why the calibration cannot produce the difference
+%   3. Why the detection does not bias the peak positions
+%   4-6. Physical interpretation within CQD (roles of B and dB/dz,
+%        history dependence of the impulse, timescale crossover)
+%   7. Assumptions and remaining systematics
+%   8-9. Further tests
+%   10. Scope of the conclusion and outlook
+% Lines marked "% CHECK" need information or a decision (see notes).
+% =====================================================================
+
+% --- 1. Main finding ------------------------------------------------
+% Topic sentence
+The Stern--Gerlach trajectory measured down to low fields departs systematically from the conventional adiabatic prediction, and finite-time branch formation, as described by co-quantum dynamics (CQD), accounts for this departure.
+The experiment asks whether finite-time evolution of the magnetic moment leaves a measurable signature in the trajectory.
+The first description is the standard propagation model \cite{dasb2024, diao2001, brer1931, sculb1987}, built from the independently characterized magnetic field, effusive velocity distribution and apparatus geometry, together with the field-dependent Breit--Rabi moments.
+The second is CQD \cite{wang2023, titgk2023, hetg2023}, in which the electron magnetic moment starts in a random orientation and turns towards its final branch at the rate $k_{i}\lvert\gamma_{e}\rvert B$, where $\gamma_{e}$ is the electron gyromagnetic ratio and $k_{i}$ is a dimensionless induction factor; the branch it reaches is set by its orientation relative to the nuclear magnetic moment.
+Both descriptions are compared with the data through the same two calibration parameters, an overall scale factor and a constant offset (Section~\ref{sec:analysis}).
+The standard model reproduces the high-current data but overestimates the displacement of the lower branch at low currents, by up to \SI{34}{\percent} near \SI{30}{\milli\ampere}.
+With $k_{i}$ as its only additional parameter, CQD reproduces the branch position over the whole current range, and the six independent runs give consistent values with a mean of $k_{i} = \num{1.7(1)e-6}$.
+% CHECK: Results quotes k_i = 1.8(1)e-6 (one run); state here whether 1.7(1)e-6 is mean +- s.d. or +- s.e.m. over the six runs.
+Its statistical advantage persists after the additional parameter is penalized.
+% CHECK: name the criterion (AIC, BIC, reduced chi^2, F-test) and give the numbers, here or in Results.
+The two descriptions differ in how the moment evolves during the transit, not in the branch it finally reaches.
+
+% --- 2. Calibration cannot mimic the current dependence ---------------
+% Topic sentence
+The comparison is constructed so that only the dependence of the displacement on current, and not the instrumental calibration, distinguishes the two models.
+The scale factor $s$ absorbs deviations of the interaction length, drift length, gradient calibration, source temperature and magnification from their nominal values, which in the strong-field regime rescale all displacements equally [Eq.~\eqref{eq:impulse}]; it is fixed by the data above \SI{650}{\milli\ampere}, where the atoms are deep in the hyperfine Paschen--Back regime.
+% CHECK: give B at 650 mA and compare with B_hfs = 16.5 mT for 39K (Appendix).
+The offset $\delta z_{\mathrm{off}}$ accounts for contributions absent from the simulations, such as the residual magnetization after degaussing or an error in the zero-current reference, and shifts all displacements equally.
+Neither parameter can therefore follow a dependence on current different from the simulated one, and both are treated identically for the two models.
+They are reproducible from run to run, with $s = 1.061 \pm 0.016$ for CQD, $s = 1.099 \pm 0.013$ for the standard model and $\delta z_{\mathrm{off}} = (-8.2 \pm 0.8)\,\si{\micro\meter}$ for both.
+% CHECK: s differs by 3.5% between the models, i.e. the models are not identical above 650 mA; reconcile with "the two predictions coincide at high current" (see notes).
+The parameter $k_{i}$, by contrast, belongs to the CQD theory itself: it shapes the current dependence and is counted as an additional free parameter.
+We use the lower-branch displacement $\delta z_{-}$ in the $F=1$ images rather than the main $F=2$ lobe or the peak separation, because at intermediate fields, $B \sim B_{\mathrm{hfs}}$, the partially resolved lobe of the stretched state $\lvert F=2, m_{F}=-2\rangle = \lvert m_{J}=-1/2, m_{I}=-3/2\rangle$ shifts the main $F=2$ peak (Fig.~\ref{fig:experimental_images}d).
+
+% --- 3. Detection does not bias peak positions -------------------------
+% Topic sentence
+The fluorescence detection weights all atoms of the selected manifold and velocity group almost equally, so the measured peak positions reflect the trajectories rather than the detection.
+For the D1 transition, both excited-state manifolds $F'=1$ and $F'=2$ lie within the power-broadened line, so every sublevel of the selected ground manifold is coupled to both.
+% CHECK: the 4P_{1/2} hyperfine splitting of 39K is ~55.5 MHz; give the saturation parameter / power-broadened width that justifies this.
+Under strong saturation, an atom emits at the maximum rate $1/(2\tau_{\mathrm{D1}})$, independent of the strength of the transition, with $\tau_{\mathrm{D1}} = \SI{26.72(5)}{\nano\second}$ \cite{wangs1997}.
+At the typical beam speed $v_{\mathrm{rms},y} = \SI{640}{\metre\per\second}$, an atom crosses the light sheet in \SI{80}{\nano\second} and can emit at most about \num{1.5} photons.
+% CHECK: state the sheet thickness (80 ns x 640 m/s = 51 um) and whether 1.5 photons scales as v_rms/v for slower atoms.
+Optical pumping into the other ground manifold, where the light is far detuned, reduces this to about one photon per atom but does not mix the manifolds.
+Because the light propagates along $z$, the transverse velocities acquired in the magnet produce Doppler shifts of at most \textcolor{red}{$\sim\SI{1}{\mega\hertz}$}, well below the power-broadened linewidth, so deflected and undeflected atoms are detected with nearly the same efficiency.
+% CHECK: replace 1 MHz with v_z,max/lambda for the largest measured splitting.
+Slow drifts of the laser frequency change the signal amplitude but not the peak positions, which are the only quantities used in the analysis.
+
+% --- 4. Roles of field magnitude and gradient in CQD -------------------
+% Topic sentence
+Within CQD, the field magnitude sets how fast the moment aligns, whereas the field gradient converts the aligned moment into a force.
+For a spatially varying field, the accumulated alignment exponent is
+\begin{equation}
+    \Lambda_{\mathrm{c}}
+    = k_{i}\lvert\gamma_{e}\rvert
+    \int_{0}^{\Delta t_{\mathrm{SG}}}
+    B\!\left[\bm{r}(t);I_{\mathrm{SG}}\right]
+    \,\mathrm{d}t,
+    \label{eq:accumulated-collapse}
+\end{equation}
+within the validity of the CQD angular evolution used here [Eq.~\eqref{eq:cqd-theta}].
+For a constant field it reduces to $\Delta t_{\mathrm{SG}}/\tau_{\mathrm{c}}$, with $\tau_{\mathrm{c}}$ the collapse time of Section~\ref{sec:results}.
+The relevant interaction time is the passage through the magnetic region, not the full oven-to-detector flight time.
+
+% --- 5. The impulse records the history of the moment ------------------
+% Topic sentence
+Because the force acts on the moment at every instant, the outgoing trajectory records how the moment evolved, not only the branch it finally reached.
+In the predominantly axial-field approximation, the electron contribution to the momentum acquired along $z$ is
+\begin{equation}
+    \Delta p_{z}^{(e)}
+    = \int_{0}^{\Delta t_{\mathrm{SG}}}
+    \mu_{e}\cos\!\left[\theta_{e}(t)\right]
+    \frac{\partial B}{\partial z}
+    \!\left[\bm{r}(t);I_{\mathrm{SG}}\right]
+    \,\mathrm{d}t.
+    \label{eq:cqd-transverse-impulse}
+\end{equation}
+% CHECK: this neglects the nuclear moment and the hyperfine coupling, whereas the standard model uses Breit--Rabi moments; state how CQD treats the F=1 moment at B ~ B_hfs.
+Reaching a given final orientation does not determine the impulse accumulated before that orientation was reached.
+The detector position depends also on when the momentum was acquired, because an earlier transverse acceleration acts over a longer remaining flight time.
+A resolved outgoing branch can therefore retain a mechanical signature of the alignment that preceded it.
+
+% --- 6. Timescale crossover explains where the models differ ------------
+% Topic sentence
+The current at which the standard model fails coincides with the crossover at which, in CQD, alignment takes up an appreciable part of the transit.
+At high current, many collapse times fit within the transit, the moment aligns early, and the trajectory approaches the conventional prediction; near the lowest currents, $\Delta t_{\mathrm{SG}}/\tau_{\mathrm{c}}$ approaches one (near \SI{36}{\milli\ampere}, Fig.~\ref{fig:relerr_collapse}), alignment occupies a large part of the passage, and the lower-branch displacement is reduced.
+A ratio of order unity marks a crossover rather than a sharp threshold, because the alignment reached also depends on the initial orientation.
+The standard model deviates most in the range of one to a few collapse times, whereas CQD remains close to the data, and both residuals become small at large ratios.
+In this sense, CQD places the measurement in slow motion: internal alignment is slowed relative to an essentially unchanged atomic transit.
+Because the ratio is calculated within CQD with the fitted $k_{i}$, this correspondence interprets the measured current dependence rather than determining the collapse time independently.
+
+% --- 7. Assumptions and remaining systematics --------------------------
+% Topic sentence
+Agreement at high current rules out a uniform rescaling as the cause of the discrepancy, but current-dependent effects in the weak-field regime remain possible and set the scope of the comparison.
+The analysis assumes, first, that an error in the field calibration is absorbed by $s$ only where the moment is field-independent; at low currents, it would also change the effective moment of the $F=1$ sublevels.
+Second, the contributions represented by $\delta z_{\mathrm{off}}$, such as that of the residual magnetization, are the same at all currents.
+Third, the convolution kernel contains only the broadening present at zero current, so broadening that grows with the current is not included.
+Residual and transverse fields, changes of the field direction in the fringes of the magnet, nonadiabatic internal-state evolution and detection weighting could also shift the measured peak positions.
+The degaussing protocol, increasing-current scans, independent field characterization and repeated runs constrain these effects; their remaining contributions, including correlations introduced by the common zero-current reference, limit the statistical comparison.
+% CHECK: quantify at least the residual-field and fringe-field contributions at ~30 mA, or give an upper bound.
+Likewise, applying the same peak-extraction procedure to data and simulations improves consistency but does not guarantee identical biases when the profile shapes differ.
+
+% --- 8. Full profiles as a further test ----------------------------------
+% Topic sentence
+Comparing the full spatial profiles in both fluorescence channels would test the mechanism beyond the position of a single branch.
+In particular, the partially resolved shoulder in the $F=2$ signal is sensitive to the populations and detection weights of unresolved magnetic sublevels.
+Such comparisons could determine whether a model accounts consistently for branch positions, widths and relative weights, and would constrain the mapping between the CQD initial-angle distribution, branching condition and detected hyperfine channels.
+
+% --- 9. Separating field magnitude, gradient and transit time -------------
+% Topic sentence
+Because the present scan varies the field magnitude and gradient together, independent control of these quantities and of the transit time would test their proposed roles directly.
+A homogeneous bias field could change the alignment rate at nearly fixed gradient, with the accompanying change in the Breit--Rabi response included in the comparison.
+Velocity selection or a different interaction length could instead vary the transit time at fixed magnetic conditions.
+Predictions with $k_{i}$ held fixed would then test the dependence on accumulated field exposure in Eq.~\eqref{eq:accumulated-collapse}, while the mechanical response remains governed by the evolving moment and the gradient [Eq.~\eqref{eq:cqd-transverse-impulse}].
+Other potassium isotopes or alkali species would add tests of the dependence on hyperfine structure and nuclear spin.
+
+% --- 10. Scope and outlook -----------------------------------------------
+% Topic sentence
+The low-field Stern--Gerlach trajectory is thus a sensitive observable for distinguishing the two dynamical descriptions, although the present result does not by itself establish a departure from standard quantum mechanics.
+It shows that the most complete conventional propagation model considered here, which combines the branch-resolved treatment of Ref.~\cite{dasb2024}, Breit--Rabi hyperfine coupling \cite{brer1931} and the independently characterized field and geometry, is insufficient in the low-field regime, whereas a model with finite-time branching accounts for the observations.
+Comparisons with quantum evolution beyond the adiabatic approximation remain important, and the applicability of the asymptotic CQD solution must be established over the sampled field range.
+Within these limits, by reaching fields at which the predicted branching time is comparable with the fixed transit time, the experiment opens a route to measuring the dynamics and timescale of \textcolor{red}{wave-function collapse} with the canonical quantum measurement apparatus.
+% CHECK: "wave-function collapse" vs "branch formation" / "quantum measurement" -- choose wording deliberately.

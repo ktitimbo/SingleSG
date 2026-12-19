@@ -4,12 +4,35 @@
 \usepackage[margin=2.3cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
 \usepackage{microtype}
 \usepackage{caption}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.17}
-\usepgfplotslibrary{groupplots}
+\usepackage{enumitem}
+\usepackage{xcolor}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+% Header on every page: date and local time of compilation (from \year, \month, \day, \time)
+\usepackage{fancyhdr}
+\newcount\comphh \newcount\compmm
+\comphh=\time \divide\comphh by 60
+\compmm=\comphh \multiply\compmm by 60
+\compmm=\numexpr\time-\compmm\relax
+\newcommand{\twodigit}[1]{\ifnum#1<10 0\fi\number#1}
+\edef\compiledon{\number\year-\twodigit{\month}-\twodigit{\day}\space
+  \twodigit{\comphh}:\twodigit{\compmm}}
+\fancypagestyle{compiled}{%
+  \fancyhf{}%
+  \fancyhead[R]{\footnotesize\color{black!55}Compiled \compiledon}%
+  \fancyfoot[C]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyhead[R]{\footnotesize\color{black!55}Compiled \compiledon}%
+  \fancyfoot[C]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+\setlength{\headheight}{14pt}
+\pagestyle{compiled}
 \setlength{\emergencystretch}{3em}
 
 \newcommand{\D}{\mathcal{D}}
@@ -18,572 +41,1131 @@
 \newcommand{\T}{\mathcal{T}}
 \newcommand{\pp}{{\uparrow\uparrow}}
 \newcommand{\pa}{{\uparrow\downarrow}}
-\newcommand{\cin}{c_e^{\rm in}}
 \newcommand{\DIR}{\mathrm{DIR}}
 \newcommand{\RLC}{\mathrm{RLC}}
 \newcommand{\BL}{\mathrm{BL}}
+\newcommand{\Dsep}{D_{\rm sep}}
+\newcommand{\Dsepz}{D_{\rm sep,0}}
+\newcommand{\Kpix}{K_{\Delta,\rm pix}}
+\newcommand{\Leff}{L_{\rm eff}}
+\newcommand{\code}[1]{\texttt{#1}}
 
-\definecolor{parcol}{HTML}{A32D2D}
-\definecolor{antcol}{HTML}{2A78D6}
-
-\title{CQD analysis of the SG0--SG1 spin-resolved beam separations\\[4pt]
-\large Data set of 2026-07-06: derivation and fits}
-\author{Companion to \emph{Analytical Model and Provisional Calibration of the}\\
-\emph{Null Stern--Gerlach CQD Experiment}, Revision F (October 13, 2026)}
-\date{October 16, 2026}
+\title{CQD model of the SG0--SG1 spin-resolved beam separation\\[4pt]
+\large Physics and fitting procedure}
+\author{Companion to \code{SG0\_magneticfield/SG0\_field\_profile\_analysis.jl}, Ch.~3--5\\
+and to \emph{Analytical Model and Provisional Calibration of the Null Stern--Gerlach CQD}\\
+\emph{Experiment}, Revision F (\code{cqd\_sg0\_analytical\_model\_2026\_10\_13F.pdf})}
+\date{\today}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
 \noindent
-The double-stage co-quantum-dynamics (CQD) model of the source note is fitted to the spin-resolved
-beam-separation data of 2026-07-06 (\texttt{spin\_resolved\_sep\_20260706.jld2}): 15 SG0 currents
-from 0 to 3.64~A for parallel and antiparallel SG0--SG1 fields, each with its own uncertainty. The
-chain of equations from the oven ensemble to the detector separation is derived in full, using the
-notation of the source note; equation numbers in square brackets refer to it. The SG0 field is
-divided by $f=7$ (Revision~F scaling); $f$ is a fixed calibration input, not a fitting parameter.
-In the recommended reduction the parallel set alone is fitted with pure CQD, which gives
-$k_i=(2.67^{+0.60}_{-0.48})\times10^{-6}$ ($\chi^2=2.8$ for 15 points). With this $k_i$ fixed, pure
-CQD predicts the wrong sign for the antiparallel set ($\chi^2=109$); a retained-label fraction
-proportional to the SG0 dose, $w_{\rm ret}\simeq0.036~\text{A}^{-1}\times I_0$, reproduces it
-($\chi^2=0.6$). With the measured SG0 field ($f=1$) the same procedure gives
-$k_i=(1.52\pm0.09)\times10^{-7}$. The alternative fitting strategies are compared, and the
-dependence on $f$ is mapped. Fitted curves are supplied as CSV files.
+This note states the double-stage co-quantum-dynamics (CQD) model of the SG0--SG1 experiment and
+the procedure used to fit it to the spin-resolved beam separations. It derives, step by step, the
+chain from the oven ensemble to the separation on the camera; writes out the two functions that are
+fitted, one for parallel and one for antiparallel SG0--SG1 fields; lists every parameter as free,
+derived or fixed input; and describes the two-step fit, its uncertainties and its numerical
+implementation. The SG0 field enters through its longitudinal profile measured with the
+magnetometer, optionally reduced by a divisor and integrated only where it exceeds a threshold.
+Two further sections describe the inverse fit, in which $k_i$ is given and the SG0 field integral is
+fitted to the data, and the length fit, in which the measured center field is kept and only the
+SG0 effective length is fitted, at a given $k_i$ or jointly with it. No measured values
+are quoted: all inputs appear as symbols, and their numbers are set in the Julia script.
+Equations of this note are cited in the script as ``Eq.~$n$''; numbers in square brackets, $[n]$,
+refer to the analytical note. Section~\ref{sec:code} maps every equation to its Julia function.
 \end{abstract}
 
 \tableofcontents
 
 %==========================================================================
-\section{The data}
-\label{sec:data}
+\section{Experiment and observable}
+\label{sec:observable}
 
-The beam passes first through SG0, a uniform-field magnet with no gradient, and then through SG1, a
-gradient Stern--Gerlach magnet at the fixed current $I_1=40$~mA. The camera records the distance
-between the two beam peaks. The data file contains, for SG0 and SG1 fields parallel ($\pp$, group
-\texttt{idx\_7}) and antiparallel ($\pa$, group \texttt{idx\_8}), the change of this separation
-relative to its zero-current value, $\Delta D(I_0)$ in pixels, together with a standard uncertainty for
-every point (Table~\ref{tab:points}, Figure~\ref{fig:data}).
-
-Compared with the digitized eight-point sets used previously, the new data
-\begin{itemize}
-\item contain 15 currents per configuration, including five low currents $0\le I_0\le0.125$~A and two
-near-duplicate pairs (1.403/1.404~A and 3.598/3.642~A);
-\item carry individual uncertainties $\sigma_j=0.47$--$0.53$~px, used as weights in every fit;
-\item have small zero-current values, $-0.047$~px (parallel) and $+0.049$~px (antiparallel). Their
-difference, 0.096~px, equals the stored quantity \texttt{y0}. The model has $\Delta D(0)=0$ by
-construction; the offsets are a tenth of $\sigma$ and are kept as data.
+The atomic beam (${}^{39}$K) leaves an effusive oven, passes first through SG0 and then through SG1,
+and is imaged on a camera.
+\begin{itemize}[nosep]
+\item \textbf{SG0} is a uniform-field magnet (no gradient) driven at the current $I_0$, which is
+scanned. Its field rotates electron magnetic moments but exerts no force on the atom.
+\item \textbf{SG1} is a gradient Stern--Gerlach magnet at a fixed current $I_1$, with field $B_1$
+and gradient $G_1$. It splits the beam into two peaks.
+\item The fields of SG0 and SG1 are either \textbf{parallel} ($\pp$) or \textbf{antiparallel}
+($\pa$).
 \end{itemize}
-The model normalizes all separations to the absolute zero-current separation, which is not stored in
-the file. The value $D_0=13$~pixels of the source note is used throughout.
+The camera records the distance $\Dsep$ between the two peaks. The measured quantity is its change
+relative to zero SG0 current,
+\begin{equation}
+\Delta D_s(I_0)=\Dsep^{\,s}(I_0)-\Dsep(0),\qquad s\in\{\pp,\pa\},
+\label{eq:obs}
+\end{equation}
+in pixels. Each data set is a list of points $(I_{0,j},\,y_j,\,\sigma_j)$, $j=1,\dots,N_s$, with
+$y_j$ the measured $\Delta D_s$ and $\sigma_j$ its standard uncertainty. The absolute zero-current
+separation $\Dsepz\equiv\Dsep(0)$ is a separate input.
 
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}
-\begin{axis}[width=0.86\textwidth,height=0.48\textwidth,xlabel={SG0 current $I_0$ (A)},
-  ylabel={$\Delta D$ (px)},xmin=-0.1,xmax=3.8,ymin=-2.8,ymax=5.6,grid=major,grid style={gray!20},
-  legend pos=north west,legend style={font=\footnotesize,draw=none,fill=white,fill opacity=0.85,text opacity=1},legend cell align=left]
-\addplot[only marks,mark=diamond*,mark size=3pt,parcol,error bars/.cd,y dir=both,y explicit]
-  table[x=I0_A,y=dD_parallel_px,y error=sigma_parallel_px,col sep=comma]{spin_resolved_sep_20260706.csv};
-\addlegendentry{parallel $\pp$}
-\addplot[only marks,mark=square*,mark size=2pt,antcol,error bars/.cd,y dir=both,y explicit]
-  table[x=I0_A,y=dD_antiparallel_px,y error=sigma_antiparallel_px,col sep=comma]{spin_resolved_sep_20260706.csv};
-\addlegendentry{antiparallel $\pa$}
-\addplot[gray,dashed,forget plot] coordinates{(-0.1,0)(3.8,0)};
-\end{axis}
-\end{tikzpicture}
-\caption{The 2026-07-06 data: change of the beam separation relative to zero SG0 current.}
-\label{fig:data}
-\end{figure}
-
-\paragraph{Physical content.} A uniform field exerts no force, and standard quantum mechanics with the
-full hyperfine Hamiltonian predicts no change of the separation (section~23 of the source note). In
-CQD, SG0 \emph{rotates the electron magnetic moment} towards one pole without deflecting the atom.
-This changes how strongly each atom is pushed inside SG1, and therefore changes the separation. The
-size and sign of that change test the CQD collapse law and the electron--nuclear branching rule.
+\paragraph{Why a uniform field can change the separation.} With the full hyperfine Hamiltonian,
+standard quantum mechanics predicts $\Delta D_s=0$ for both configurations (section~23 of the
+analytical note). In CQD, SG0 turns the electron moment towards one pole without deflecting the
+atom. This changes how strongly the atom is pushed inside SG1, and hence the separation. The size
+and sign of $\Delta D_s$ test the CQD collapse law and its electron--nuclear branching rule.
 
 %==========================================================================
-
-\section{Model derivation}
+\section{Model}
+\label{sec:model}
 
 \subsection{Initial ensemble and heart-shaped branching}
+\label{sec:heart}
 
-At the oven exit the electron and nuclear moments are independent and isotropic. In the cosine
-variables $c_e=\cos\theta_e$ and $c_n=\cos\theta_n$ the measure is uniform on a square [89]:
+\paragraph{Isotropic moments and the cosine variables.} At the oven exit the electron and nuclear
+moments are independent and isotropic. Isotropy means that the direction of each moment is uniform
+on the unit sphere, with polar angle $\theta\in[0,\pi]$ measured from the $+z$ axis of SG1 and
+azimuth $\phi\in[0,2\pi)$:
 \begin{equation}
-dP_0=\tfrac14\,dc_e\,dc_n,\qquad -1\le c_e,c_n\le 1.
+dP=\frac{d\Omega}{4\pi}=\frac{\sin\theta\,d\theta\,d\phi}{4\pi}.
+\label{eq:isotropic}
 \end{equation}
-CQD assigns the electron branch by comparing the two polar angles [90]:
+Nothing in the model depends on $\phi$: the fields of both stages lie along $z$, and the collapse
+law \eqref{eq:collapse} involves only $\theta$. Integrating over $\phi$ gives
+$dP=\tfrac12\sin\theta\,d\theta$. With $c=\cos\theta$, $dc=-\sin\theta\,d\theta$, and since $c$
+decreases from $1$ to $-1$ as $\theta$ runs from $0$ to $\pi$, the sign is absorbed by reversing the
+limits:
 \begin{equation}
-q=\operatorname{sgn}(\theta_n-\theta_e)=\operatorname{sgn}(c_e-c_n).
+dP=\tfrac12\,dc,\qquad -1\le c\le1 .
+\label{eq:uniformc}
 \end{equation}
-The $q=+1$ branch is the triangle $c_n<c_e$. Integrating $c_n$ over $-1<c_n<c_e$ gives the length
-$1+c_e$, so that
+So an isotropic moment has a uniform cosine (Archimedes' hat-box theorem): equal intervals of $c$
+are bands of equal area on the sphere. The electron ($c\equiv c_e=\cos\theta_e$) and the nucleus
+($c_n=\cos\theta_n$) are independent, so their joint measure is the product of two copies of
+\eqref{eq:uniformc}, uniform on a square [89]:
 \begin{equation}
-p(c_e\mid q{=}+1)=\frac{1+c_e}{2},\qquad p(c_n\mid q{=}+1)=\frac{1-c_n}{2},\qquad
-\langle c_e\rangle_+=\tfrac13 .
+dP_0=\tfrac14\,dc\,dc_n,\qquad -1\le c,\,c_n\le 1,\qquad \int dP_0=\tfrac14\cdot2\cdot2=1 .
+\label{eq:ensemble}
 \end{equation}
-The nuclear conditional density $(1-\cos\theta_n)/4\pi$ is the cardioid (``heart'') of the source
-note. In the rest of the derivation the heart shape appears only through the weight $(1+c_e)$, which
-is fixed by geometry and is not a fitting weight. It also explains why the weak-field response of a
-branch is $1/3$ rather than $0$ or $1$.
+
+\paragraph{Branching rule.} CQD assigns the branch of each atom in SG0 by comparing the two polar
+angles [90], [153]:
+\begin{equation}
+q_0=\operatorname{sgn}(\theta_n-\theta_e)=\operatorname{sgn}(c-c_n).
+\label{eq:branch}
+\end{equation}
+The second form holds because $\cos$ is strictly decreasing on $[0,\pi]$: $\theta_n>\theta_e$ if and
+only if $\cos\theta_n<\cos\theta_e$, i.e.\ $c_n<c$. In the $(c,c_n)$ square the diagonal $c_n=c$
+divides the two branches:
+\begin{equation}
+q_0=+1:\ \{c_n<c\}\ \text{(lower triangle)},\qquad
+q_0=-1:\ \{c_n>c\}\ \text{(upper triangle)}.
+\label{eq:triangles}
+\end{equation}
+The diagonal itself has zero measure, so ties do not matter. Each triangle has area $2$, so each
+branch carries half of the atoms, $P(q_0=\pm1)=\tfrac14\cdot2=\tfrac12$.
+
+\paragraph{Electron distribution of a branch.} The goal is the distribution of the electron cosine
+$c$ among the atoms of one branch, which is what SG1 later acts on. It follows from
+\eqref{eq:ensemble} and \eqref{eq:branch} in four steps [117].
+
+\emph{Step 1: joint measure of the $+$ branch.} The label $q_0$ is not an extra random variable: it
+is fixed by $(c,c_n)$ through \eqref{eq:branch}. Restricting the ensemble to $q_0=+1$ therefore only
+multiplies the uniform density by the indicator of the lower triangle. With the Heaviside step
+$\Theta(x)=1$ for $x>0$ and $0$ for $x<0$,
+\begin{equation}
+dP(c,c_n,q_0=+1)=\tfrac14\,\Theta(c-c_n)\,dc\,dc_n .
+\label{eq:jointplus}
+\end{equation}
+
+\emph{Step 2: integrate out the nucleus.} The nuclear direction is not observed, so the density
+in $c$ alone is the integral of \eqref{eq:jointplus} over all $c_n\in[-1,1]$. At fixed $c$ the step
+function keeps only $c_n<c$, so the upper limit becomes $c$:
+\begin{equation}
+\frac{dP(c,q_0=+1)}{dc}
+=\frac14\int_{-1}^{1}\Theta(c-c_n)\,dc_n
+=\frac14\int_{-1}^{c}dc_n
+=\frac14\Big[c_n\Big]_{-1}^{c}
+=\frac{1+c}{4}.
+\label{eq:marginalplus}
+\end{equation}
+Geometrically, $1+c$ is the length of the vertical strip at abscissa $c$ inside the lower triangle
+of the $(c,c_n)$ square. The strip shrinks to the corner $(-1,-1)$ as $c\to-1$, and spans the full
+side, length $2$, at $c=1$. So the density grows linearly from $0$ to $\tfrac12$.
+
+\emph{Step 3: probability of the branch.} Integrating \eqref{eq:marginalplus} over $c$ gives
+\begin{equation*}
+P(q_0=+1)=\frac14\int_{-1}^{1}(1+c)\,dc
+=\frac14\Big[c+\frac{c^2}{2}\Big]_{-1}^{1}
+=\frac14\Big[\Big(1+\frac12\Big)-\Big(-1+\frac12\Big)\Big]
+=\frac14\cdot2=\frac12 ,
+\end{equation*}
+which is the area of the triangle times $\tfrac14$, as found above.
+
+\emph{Step 4: condition on the branch.} The electron distribution of the $+$ beam is the
+conditional density, $dP(c\,|\,q_0=+1)=dP(c,q_0=+1)/P(q_0=+1)$. Dividing \eqref{eq:marginalplus}
+by $\tfrac12$ gives the heart weight:
+\begin{equation}
+w_{\rm h}(c)\equiv\frac{dP(c\,|\,q_0=+1)}{dc}
+=\frac{(1+c)/4}{1/2}=\frac{1+c}{2},\qquad
+\int_{-1}^{1}w_{\rm h}\,dc=\frac12\Big[c+\frac{c^2}{2}\Big]_{-1}^{1}=\frac12\cdot2=1 .
+\label{eq:heart}
+\end{equation}
+The normalization check uses the same bracket as Step~3.
+
+\emph{The same result from Bayes' rule.} An electron with cosine $c$ lands in the $+$ branch when
+its nucleus lies below it, $c_n<c$. Since $c_n$ is uniform with density $\tfrac12$ on $[-1,1]$
+\eqref{eq:uniformc}, this has probability
+$P(q_0=+1\,|\,c)=\tfrac12\int_{-1}^{c}dc_n=(1+c)/2$. Bayes' rule, with the uniform prior
+$p(c)=\tfrac12$, then gives
+\begin{equation*}
+w_{\rm h}(c)=\frac{P(q_0=+1\,|\,c)\,p(c)}{P(q_0=+1)}
+=\frac{\tfrac12(1+c)\cdot\tfrac12}{\tfrac12}=\frac{1+c}{2}.
+\end{equation*}
+The prior and the branch probability are both $\tfrac12$ and cancel. So the heart weight equals the
+probability that an electron at $c$ is sorted into the $+$ beam. Electrons near $+z$ almost always
+join it, and electrons near $-z$ almost never do.
+
+\emph{The $-$ branch and the cumulative distribution.} For the upper triangle the indicator is
+$\Theta(c_n-c)$, the strip is $c<c_n\le1$ with length $1-c$, and
+\begin{equation*}
+\frac{dP(c,q_0=-1)}{dc}=\frac14\int_{c}^{1}dc_n=\frac{1-c}{4},\qquad
+w_{\rm h}^{-}(c)=\frac{1-c}{2}=w_{\rm h}(-c).
+\end{equation*}
+The $-$ beam is the mirror image of the $+$ beam. The two branch densities, \eqref{eq:marginalplus}
+and its mirror, add back to the uniform distribution,
+$\tfrac14(1+c)+\tfrac14(1-c)=\tfrac12$, as they must, since branching only labels the atoms and does
+not move them. The cumulative distribution of the $+$ beam is
+\begin{equation*}
+F_+(c)=\int_{-1}^{c}w_{\rm h}\,dc'=\frac12\Big[c'+\frac{c'^2}{2}\Big]_{-1}^{c}
+=\frac12\Big(c+\frac{c^2}{2}+\frac12\Big)=\frac{(1+c)^2}{4},
+\end{equation*}
+which rises from $0$ at $c=-1$ to $1$ at $c=1$. Half of the $+$ beam has $c>\sqrt2-1\approx0.414$,
+the median, from $F_+=\tfrac12$.
+
+\paragraph{Moments.} With $\int_{-1}^1c\,dc=0$, $\int_{-1}^1c^2\,dc=\tfrac23$ and
+$\int_{-1}^1c^3\,dc=0$,
+\begin{equation}
+\langle c\rangle_+=\frac12\int_{-1}^{1}c(1+c)\,dc=\frac12\cdot\frac23=\frac13,\qquad
+\langle c^2\rangle_+=\frac12\int_{-1}^{1}c^2(1+c)\,dc=\frac13,\qquad
+\operatorname{Var}_+(c)=\frac13-\frac19=\frac29 .
+\label{eq:heartmoments}
+\end{equation}
+By the mirror symmetry $\langle c\rangle_-=-\tfrac13$. The nuclei of the $+$ beam have the opposite
+tilt: for fixed $c_n$ the electron lies in $c_n<c\le1$, so their density is $(1-c_n)/2$ and
+$\langle c_n\rangle_+=-\tfrac13$.
+
+\paragraph{The heart in polar form.} Back on the sphere, $d\Omega=dc\,d\phi$ and the $+$ beam is
+spread uniformly in $\phi$, so its density per unit solid angle is $w_{\rm h}/(2\pi)$:
+\begin{equation}
+\frac{dP_+}{d\Omega}=\frac{1+\cos\theta_e}{4\pi}=\frac{\cos^2(\theta_e/2)}{2\pi},
+\label{eq:cardioid}
+\end{equation}
+using $1+\cos\theta=2\cos^2(\theta/2)$. As a polar plot, $r(\theta)=1+\cos\theta$ is a cardioid,
+the ``heart'' of the analytical note: maximal along $+z$ ($\theta_e=0$) and zero along $-z$. In
+$\theta_e$ alone, $dP_+/d\theta_e=\tfrac12(1+\cos\theta_e)\sin\theta_e$, which vanishes at both poles
+because of the $\sin\theta_e$ of the solid angle. The heart is fixed by the branching rule, not a
+fitting weight.
+
+\paragraph{Why the weak-field response is $\tfrac13$.} The quantity that sets the separation is the
+centroid of the $+$ beam's normalized response in SG1, $\Z=\int w_{\rm h}\,\tilde z\,dc$
+(Sections~\ref{sec:sg1}--\ref{sec:ensemble}). A classical moment that keeps its direction responds with
+$\tilde z=c$, so with no SG0 dose and a weak SG1, $\Z_0\to\langle c\rangle_+=\tfrac13$. This lies
+between the two familiar limits: $0$ for an isotropic ensemble without branching
+($\langle c\rangle=0$ under \eqref{eq:uniformc}), and $1$ for a fully polarized beam. Including the
+first-order alignment gained inside SG1, $\tilde z\simeq c+\delta(1-c^2)$ \eqref{eq:zsmall},
+\begin{equation}
+\Z_0\simeq\frac12\int_{-1}^{1}(1+c)\big[c+\delta(1-c^2)\big]dc
+=\frac13+\frac{\delta}{2}\int_{-1}^{1}(1-c^2)\,dc=\frac13+\frac23\,\delta,
+\label{eq:Z0weak}
+\end{equation}
+where the odd part $c(1-c^2)$ integrates to zero. This is the baseline used in
+Section~\ref{sec:ensemble}.
 
 \subsection{CQD collapse as a translation}
+\label{sec:collapse}
 
-The CQD collapse law [118] is
+Inside a magnet whose field points along $q\hat z$ ($q=\pm1$), the CQD collapse law [118] is
 \begin{equation}
-\tan\frac{\theta_e(t)}2=\tan\frac{\theta_e(0)}2\,e^{-q\D_c(t)},\qquad \D_c=k_i\,|\Delta\phi_e|,
+\tan\frac{\theta_e(t)}{2}=\tan\frac{\theta_e(0)}{2}\,e^{-q\D_c(t)},
+\qquad\text{equivalently}\qquad
+\frac{dc}{d\D_c}=q\,(1-c^2).
+\label{eq:collapse}
 \end{equation}
-where $\D_c$, the \emph{collapse dose}, is $k_i$ times the accumulated Larmor phase. With the electron
-log-amplitude ratio
-\begin{equation}
-\C_e=\ln\frac{|A_\uparrow|}{|A_\downarrow|}=-\ln\tan\frac{\theta_e}{2}=\operatorname{artanh}c_e,
-\qquad c_e=\tanh\C_e,
-\end{equation}
-the law becomes a uniform translation [129]:
-\begin{equation}
-\boxed{\;\C_e^{\rm out}=\C_e^{\rm in}+q\,\D_c\;}
-\end{equation}
-Doses of successive stages with the same branch therefore add. For a stage with longitudinal field
-profile $B(y)$ traversed at speed $v_a$ the dose depends only on the field integral [131]:
-\begin{equation}
-\D_c=\frac{k_i|\gamma_e|}{v_a}\int|B(y)|\,dy=\frac{k_i|\gamma_e|\,\BL}{v_a}.
-\end{equation}
-Converting back to a cosine with the addition theorem for $\tanh$ gives the transfer map [145]:
-\begin{equation}
-\T_q(c;\D)=\frac{c+q\tanh\D}{1+q\,c\tanh\D}\;=\;c+q(1-c^2)\D+O(\D^2).
-\end{equation}
-The factor $1-c^2$ is a logistic flow: the moment turns fastest at the equator and stops at the poles.
 
-\subsection{Linking the SG0 and SG1 doses}
+\paragraph{From the angle form to the cosine form.} Take the logarithm of the left form,
+$\ln\tan(\theta_e/2)=\ln\tan(\theta_e(0)/2)-q\D_c$, and differentiate with respect to $\D_c$. Since
+\begin{equation*}
+\frac{d}{d\theta}\ln\tan\frac{\theta}{2}
+=\frac{\tfrac12\sec^2(\theta/2)}{\tan(\theta/2)}
+=\frac{1}{2\sin(\theta/2)\cos(\theta/2)}
+=\frac{1}{\sin\theta},
+\end{equation*}
+this gives
+\begin{equation*}
+\frac{1}{\sin\theta_e}\,\frac{d\theta_e}{d\D_c}=-q
+\quad\Longrightarrow\quad
+\frac{d\theta_e}{d\D_c}=-q\sin\theta_e .
+\end{equation*}
+With $c=\cos\theta_e$ and the chain rule,
+\begin{equation*}
+\frac{dc}{d\D_c}=-\sin\theta_e\,\frac{d\theta_e}{d\D_c}=q\sin^2\theta_e=q\,(1-c^2),
+\end{equation*}
+which is the right form. The same follows in $u=\tan(\theta_e/2)$: the left form is
+$u=u_0e^{-q\D_c}$, so $du/d\D_c=-qu$; the half-angle formula $c=(1-u^2)/(1+u^2)$ gives
+$dc/du=-4u/(1+u^2)^2$; and
+\begin{equation*}
+\frac{dc}{d\D_c}=\frac{4q\,u^2}{(1+u^2)^2}
+=q\,\frac{(1+u^2)^2-(1-u^2)^2}{(1+u^2)^2}=q\,(1-c^2).
+\end{equation*}
+At the poles, $c=\pm1$, the right-hand side vanishes, so the poles are fixed points. This matches
+the left form, where $\tan(\theta_e/2)$ stays at $0$ or $\infty$.
 
-The constant $k_i|\gamma_e|/v_a$ cancels in the ratio of the two doses [138--144]:
+\paragraph{Rapidity.} Define the electron log-amplitude ratio (rapidity)
+$\C=-\ln\tan(\theta_e/2)=\operatorname{artanh}c$. The name comes from the spin-$\tfrac12$ state of
+polar angle $\theta_e$, whose two amplitudes are $\cos(\theta_e/2)$ and $\sin(\theta_e/2)$:
+$\C=\ln[\cos(\theta_e/2)/\sin(\theta_e/2)]$. The two expressions for $\C$ agree. Solving
+$x=\tanh y=(e^{2y}-1)/(e^{2y}+1)$ for $e^{2y}$ gives $e^{2y}=(1+x)/(1-x)$, so
+\begin{equation*}
+\operatorname{artanh}x=\frac12\ln\frac{1+x}{1-x},\qquad|x|<1 .
+\end{equation*}
+With $x=\cos\theta$ and the half-angle identities $1+\cos\theta=2\cos^2(\theta/2)$,
+$1-\cos\theta=2\sin^2(\theta/2)$,
+\begin{equation*}
+\operatorname{artanh}(\cos\theta)
+=\frac12\ln\frac{2\cos^2(\theta/2)}{2\sin^2(\theta/2)}
+=\frac12\ln\cot^2\frac{\theta}{2}
+=\ln\cot\frac{\theta}{2}
+=-\ln\tan\frac{\theta}{2},
+\end{equation*}
+where the square root is taken with $\cot(\theta/2)>0$ for $\theta\in(0,\pi)$. As a check, with
+$t=\tan(\theta/2)$,
+$\tanh(-\ln t)=(1/t-t)/(1/t+t)=(1-t^2)/(1+t^2)=\cos\theta$. As $\theta_e$ runs over $(0,\pi)$,
+$\C$ runs over all of $\mathbb R$; the poles $c=\pm1$ sit at $\C=\pm\infty$.
+
+\paragraph{The collapse as a translation.} In the rapidity the law is a uniform translation [129]:
 \begin{equation}
-\frac{\D_{c,0}(I_0)}{\D_{c,1}}=\frac{\BL_0(I_0)}{\BL_1}
-\simeq\frac{\beta_0I_0\,\ell_0^{\rm eff}}{B_1\,\ell_1^{\rm eff}}
-=\frac{I_0}{I_\star},\qquad
-I_\star=\frac{B_1\ell_1^{\rm eff}}{\beta_0\ell_0^{\rm eff}} .
+\C^{\rm out}=\C^{\rm in}+q\,\D_c .
+\label{eq:translation}
+\end{equation}
+Either form of \eqref{eq:collapse} gives it. From the left form, take $-\ln$ of both sides:
+$-\ln\tan(\theta_e/2)=-\ln\tan(\theta_e(0)/2)+q\D_c$. From the right form, separate the variables
+for $|c|<1$ and integrate:
+\begin{equation*}
+\int_{c^{\rm in}}^{c^{\rm out}}\frac{dc}{1-c^2}=q\int_0^{\D_c}d\D'
+\quad\Longrightarrow\quad
+\operatorname{artanh}c^{\rm out}=\operatorname{artanh}c^{\rm in}+q\,\D_c ,
+\end{equation*}
+using $d(\operatorname{artanh}c)/dc=1/(1-c^2)$. Running this argument backwards, exponentiating
+the translation recovers the left form, so the two forms of \eqref{eq:collapse} are equivalent.
+Because the poles sit at $\C=\pm\infty$, no finite dose reaches them.
+The \emph{collapse dose} $\D_c$ is $k_i$ times the accumulated Larmor phase. For a stage with
+longitudinal field profile $B(y)$ crossed at speed $v_a$ it depends only on the field integral
+[131], [136]--[137]:
+\begin{equation}
+\D_c=\frac{k_i\,|\gamma_e|}{v_a}\int|B(y)|\,dy=\frac{k_i\,|\gamma_e|\,\BL}{v_a}.
+\label{eq:dose}
+\end{equation}
+The addition theorem for $\tanh$ turns \eqref{eq:translation} into the \emph{transfer map} [145]:
+\begin{equation}
+\T_q(c;\D)=\tanh(\operatorname{artanh}c+q\D)=\frac{c+q\tanh\D}{1+q\,c\tanh\D}
+=c+q(1-c^2)\,\D+O(\D^2).
+\label{eq:transfer}
+\end{equation}
+Its properties are used throughout: $\T_q$ maps $[-1,1]$ onto itself; $c=\pm1$ are fixed points;
+$\T_q\to q$ as $\D\to\infty$; doses of successive stages with the same $q$ add,
+$\T_q(\T_q(c;\D_a);\D_b)=\T_q(c;\D_a+\D_b)$ [152]; and $\T_{-q}(\cdot;\D)$ is the inverse of
+$\T_q(\cdot;\D)$. The factor $1-c^2$ makes the moment turn fastest at the equator and not at all at
+the poles.
+
+\paragraph{Proofs of the properties.} Throughout, $\D\ge0$ is finite unless a limit is taken,
+$q^2=1$, and $\tau\equiv\tanh\D\in[0,1)$, so that $\tanh(q\D)=q\tau$.
+
+\emph{(i) Closed form.} The addition theorem
+$\tanh(a+b)=(\tanh a+\tanh b)/(1+\tanh a\tanh b)$ with $a=\operatorname{artanh}c$ and $b=q\D$ gives
+\begin{equation*}
+\T_q(c;\D)=\frac{c+q\tau}{1+q\,c\,\tau}.
+\end{equation*}
+The denominator is positive, $1+qc\tau\ge1-\tau>0$, so the closed form also holds at $c=\pm1$,
+where $\operatorname{artanh}c$ is infinite.
+
+\emph{(ii) $\T_q$ maps $[-1,1]$ onto itself.} Two identities follow from the closed form, using
+$q^2=1$:
+\begin{align*}
+1-\T_q^2&=\frac{(1+qc\tau)^2-(c+q\tau)^2}{(1+qc\tau)^2}
+=\frac{1+2qc\tau+c^2\tau^2-c^2-2qc\tau-\tau^2}{(1+qc\tau)^2}
+=\frac{(1-c^2)(1-\tau^2)}{(1+qc\tau)^2},\\[2pt]
+\frac{\partial\T_q}{\partial c}&=\frac{(1+qc\tau)-(c+q\tau)\,q\tau}{(1+qc\tau)^2}
+=\frac{1-\tau^2}{(1+qc\tau)^2}>0 .
+\end{align*}
+The first shows $|\T_q|\le1$ whenever $|c|\le1$, with equality only at $c=\pm1$. The second shows
+that $\T_q$ is continuous and strictly increasing in $c$. Together with the endpoint values in (iii),
+$\T_q(-1)=-1$ and $\T_q(1)=1$, this makes $\T_q$ a bijection of $[-1,1]$ onto itself that keeps the
+order of the moments: two atoms never swap their polar order in a stage.
+
+\emph{(iii) Fixed points.} From the closed form,
+\begin{equation*}
+\T_q(1;\D)=\frac{1+q\tau}{1+q\tau}=1,\qquad
+\T_q(-1;\D)=\frac{-1+q\tau}{1-q\tau}=-1 .
+\end{equation*}
+These are the only fixed points for $\D>0$: $\T_q(c)=c$ means $c+q\tau=c+qc^2\tau$, i.e.\
+$q\tau(1-c^2)=0$, and $\tau>0$ leaves $c=\pm1$.
+
+\emph{(iv) Limit of a large dose.} The distance to the pole $c=q$ is
+\begin{equation*}
+1-q\,\T_q=\frac{(1+qc\tau)-(qc+\tau)}{1+qc\tau}=\frac{(1-\tau)(1-qc)}{1+qc\tau}.
+\end{equation*}
+As $\D\to\infty$, $1-\tau=2/(e^{2\D}+1)\simeq2e^{-2\D}\to0$, so $\T_q\to q$ exponentially in the
+dose, for every $c\ne-q$. The opposite pole $c=-q$ is a fixed point by (iii) and stays put. It has
+zero measure in every ensemble used here, so the limit holds for the beam.
+
+\emph{(v) Doses add.} For $|c|<1$, $\T_q(c;\D_a)\in(-1,1)$ by (ii), and $\operatorname{artanh}$
+undoes $\tanh$ on $\mathbb R$:
+\begin{align*}
+\operatorname{artanh}\T_q(c;\D_a)&=\operatorname{artanh}c+q\D_a
+\quad\Longrightarrow\\
+\T_q\big(\T_q(c;\D_a);\D_b\big)&=\tanh\big(\operatorname{artanh}c+q\D_a+q\D_b\big)
+=\T_q(c;\D_a+\D_b).
+\end{align*}
+For $c=\pm1$ both sides equal $c$ by (iii). In rapidity this is just two successive shifts of
+\eqref{eq:translation}.
+
+\emph{(vi) Inverse.} With $q\to-q$ the same step gives
+\begin{equation*}
+\T_{-q}\big(\T_q(c;\D);\D\big)=\tanh\big(\operatorname{artanh}c+q\D-q\D\big)=c,
+\end{equation*}
+and likewise $\T_q(\T_{-q}(c;\D);\D)=c$. So $\T_{-q}(\cdot;\D)=\T_q(\cdot;-\D)$ undoes
+$\T_q(\cdot;\D)$: a reversed field with the same field integral returns every moment to where it
+started.
+
+\emph{(vii) The factor $1-c^2$.} Differentiating the definition with
+$d\tanh x/dx=1-\tanh^2x$,
+\begin{equation*}
+\frac{\partial\T_q}{\partial\D}=q\,\big(1-\T_q^2\big),\qquad
+\frac{\partial\T_q}{\partial\D}\Big|_{\D=0}=q\,(1-c^2),
+\end{equation*}
+which is the right-hand form of \eqref{eq:collapse} and the first-order term of
+\eqref{eq:transfer}. In angle, $1-c^2=\sin^2\theta_e$ and $d\theta_e/d\D=-q\sin\theta_e$: the turning
+rate is largest at the equator ($\theta_e=\pi/2$, $c=0$) and vanishes at the poles.
+
+\subsection{The SG0 field integral and the dose link}
+\label{sec:link}
+
+Both stages share $k_i$ and $v_a$, so by \eqref{eq:dose} their doses are in the ratio of their field
+integrals [138]:
+\begin{equation}
+\D_{c,0}(I_0)=\D_{c,1}\,\frac{\BL_0(I_0)}{\BL_1},\qquad
+\BL_1=\int_{\rm SG1}|B_1|\,dy\simeq B_1\,\ell_1 ,
 \label{eq:link}
 \end{equation}
-With $\beta_0=0.031895$~T\,A$^{-1}$, $B_1=0.018931$~T, $\ell_0^{\rm eff}=0.040$~m and
-$\ell_1^{\rm eff}=0.070$~m one obtains $I_\star=1.03869$~A. Thus $\D_{c,0}=\alpha_0I_0$ with
-$\alpha_0=\D_{c,1}/I_\star$. \emph{Once $\D_{c,1}$ is chosen, the SG0 dose at every current is fixed};
-SG0 introduces no free parameter.
-
-\subsection{Interstage transfer}
-
-After SG0 each atom has $c_{e,0}^{\rm out}=\T_{q_0}(\cin;\D_{c,0})$.
-
-\paragraph{Parallel fields.} The field direction does not change, the electron keeps its branch,
-$q_1=q_0$, and enters SG1 pre-aligned towards the pole that SG1 also drives it to [155--156]:
-$c_{e,1}^{\rm in}=\T_{q_0}(\cin;\D_{c,0})$.
-
-\paragraph{Antiparallel fields.} The field reverses adiabatically; the electron follows it while the
-slow nucleus does not [157--165]:
+with $\ell_1$ the SG1 length. Once $\D_{c,1}$ is chosen, the SG0 dose at every current is fixed:
+SG0 introduces no free parameter. The constant $k_i$ follows from $\D_{c,1}$:
 \begin{equation}
-\theta_e\to\pi-\theta_e\ (c_e\to-c_e),\qquad \theta_n\to\theta_n,\qquad
-q_1^\pa=-\operatorname{sgn}\!\big(c_{e,0}^{\rm out}+c_n\big).
+k_i=\frac{\D_{c,1}\,v_a}{|\gamma_e|\,\BL_1}.
+\label{eq:ki}
 \end{equation}
-The SG1 branch boundary is $\theta_n+\theta_{e,0}^{\rm out}=\pi$. Each SG0 triangle is cut into two
-classes: \emph{reversed-label} atoms ($q_1=-q_0$), which continue towards the new pole and are well
-prepared, and \emph{retained-label} atoms ($q_1=q_0$), which SG1 must first drag back through the
-equator (counter-collapse) and which receive a weak, initially negative, push.
 
-\subsection{Force in SG1 and displacement at the detector}
+\paragraph{Measured SG0 profile.} The SG0 field is written as a center value times a normalized
+profile along the beam axis $y$ [135]:
+\begin{equation}
+B_0(y,I_0)=B_c(I_0)\,h(y),\qquad
+h(y)=\frac{A}{1+(|y|/y_{50})^{n}} .
+\label{eq:profile}
+\end{equation}
+$h$ is the half-sigmoid fitted to the field map measured with the magnetometer (Chapter~1 of the
+script: global fit of all currents, normalized to the center field, mirrored about the magnet
+center). Its full integral is the effective length, in closed form (Beta-function integral, valid
+for $n>1$):
+\begin{equation}
+\Leff=\int_{-\infty}^{\infty}h(y)\,dy=2\,A\,y_{50}\,\frac{\pi/n}{\sin(\pi/n)} .
+\label{eq:leff}
+\end{equation}
+Only the coil part of the center field is kept (the intercept of the calibration is dropped as in
+[140], so that $\D_{c,0}(0)=0$). Two center-field slopes are used:
+\begin{equation}
+B_c(I_0)=
+\begin{cases}
+k\,I_0 & \text{magnetometer data, linear calibration of the center field,}\\
+\beta_0\,I_0 & \text{direct SG0 scans of the analytical note.}
+\end{cases}
+\label{eq:bc}
+\end{equation}
 
-Inside SG1, $\C_e(t)=\C_{e,1}^{\rm in}+q_1r_1t$ with $r_1=k_i|\gamma_e|B_1$, and the force is
-[187--190]
+\paragraph{Divisor and field threshold.} Two switches modify the SG0 field integral. A divisor $f$
+scales the field, $B_0\to B_0/f$ ($f=1$: the field as measured; $f\neq1$: the reduction of
+Revision~F). A threshold restricts the integral to the region where the scaled field exceeds
+$N$ times a reference field $B_n$:
 \begin{equation}
-F_z(t)=\mu_eG_1\tanh\!\big(\C_{e,1}^{\rm in}+q_1r_1t\big).
+\BL_0(I_0)=\int_{S(I_0)}\frac{|B_0(y,I_0)|}{f}\,dy=\frac{|B_c(I_0)|}{f}\,L(I_0),\qquad
+S(I_0)=\Big\{y:\ \frac{|B_0(y,I_0)|}{f}>N B_n\Big\}.
+\label{eq:BL0}
 \end{equation}
-A momentum increment at time $t$ acts for the rest of the magnet and the whole drift, so the detector
-displacement is [194]
+For the half-sigmoid, $S$ is the interval $|y|<y_c$, and with $r=fNB_n/|B_c|$,
 \begin{equation}
-z_d=\frac{\mu_eG_1}{M_a}\int_0^{T_1}(T_1+T_d-t)\,\tanh\!\big(\C_{e,1}^{\rm in}+q_1r_1t\big)\,dt,
-\qquad T_1=\frac{\ell_1^{\rm eff}}{v_a},\quad T_d=\frac{L_d}{v_a}.
+L(I_0)=\int_{-y_c}^{y_c}h\,dy=2\,A\,y_{50}\int_0^{u_c}\frac{du}{1+u^n},\qquad
+u_c=\frac{y_c}{y_{50}}=\Big(\frac{A}{r}-1\Big)^{1/n},
+\label{eq:Lcut}
 \end{equation}
-Dividing by the fully aligned value and using $\lambda=r_1t$, $\D_{c,1}=r_1T_1$ and
-$\rho=r_1T_d=\DIR\cdot\D_{c,1}$ with $\DIR=T_d/T_1$ gives the normalized per-atom response
-[204, 211]:
+with $L=0$ when $r\ge A$ (the peak field is below the threshold). $L$ grows with the current
+towards $\Leff$, so the effective length is current dependent and $\BL_0$ is no longer linear in
+$I_0$. For $N=0$, $L=\Leff$ at every current and $\BL_0=|B_c|\Leff/f$.
+
+\paragraph{Derivation of \eqref{eq:BL0}.} The derivation holds for any profile, not only the
+half-sigmoid. It uses two properties of \eqref{eq:profile}. First, the field is separable: the current
+sets the scale $B_c(I_0)$ and the shape $h(y)$ does not change with current. Second, $h(y)\ge0$: the
+field does not reverse along the axis. At fixed $I_0$, $B_c$ is then a constant, and
+\begin{equation*}
+|B_0(y,I_0)|=|B_c(I_0)\,h(y)|=|B_c(I_0)|\,h(y),
+\qquad
+\frac{|B_0(y,I_0)|}{f}=\frac{|B_c(I_0)|}{f}\,h(y)\qquad(f>0).
+\end{equation*}
+The factor $|B_c|/f$ does not depend on $y$ and leaves the integral:
+\begin{equation*}
+\BL_0(I_0)=\int_{S(I_0)}\frac{|B_c(I_0)|}{f}\,h(y)\,dy
+=\frac{|B_c(I_0)|}{f}\int_{S(I_0)}h(y)\,dy
+\equiv\frac{|B_c(I_0)|}{f}\,L(I_0).
+\end{equation*}
+$L(I_0)$ is the effective length of the part of SG0 that counts: the integral of the normalized
+profile over the region above the threshold. The current enters $L$ only through $S$. Dividing the
+condition that defines $S$ by the positive constant $|B_c|/f$ turns it into a condition on $h$
+alone:
+\begin{equation*}
+\frac{|B_c|}{f}\,h(y)>NB_n
+\quad\Longleftrightarrow\quad
+h(y)>r,\qquad r\equiv\frac{f\,N B_n}{|B_c(I_0)|}.
+\end{equation*}
+So $r$ is the threshold expressed in the units of $h$, a fraction of the center field. It falls as
+$1/|I_0|$: the larger the current, the lower the level the profile must exceed. For $N=0$, $r=0$ and
+the condition holds wherever $h>0$. A profile that does change sign only needs $h\to|h|$ throughout.
+
+\paragraph{Derivation of \eqref{eq:Lcut}.} \emph{General profile.} For any $h\ge0$, $S$ is the
+superlevel set $\{y:\,h(y)>r\}$, so
+\begin{equation*}
+L(r)=\int_{h>r}h(y)\,dy=\int_{-\infty}^{\infty}h(y)\,\Theta\big(h(y)-r\big)\,dy ,
+\end{equation*}
+which depends on the current only through $r$. Three properties hold for every $h$:
+\begin{itemize}[leftmargin=1.5em]
+\item $L(0)=\int h\,dy=\Leff$: without a threshold the whole profile counts.
+\item $L(r)=0$ for $r\ge h_{\max}=\max_y h$: SG0 is off while $h_{\max}|B_c|/f\le NB_n$.
+\item $L$ is nonincreasing in $r$: for $r'>r$, $S(r')\subseteq S(r)$ and $h>0$ on the part removed.
+Since $r\propto1/|B_c|$, $L$ grows with the current from $0$ towards $\Leff$.
+\end{itemize}
+\emph{Layer-cake form.} Let $m(s)=|\{y:\,h(y)>s\}|$ be the width of the profile at level $s$, which is
+nonincreasing in $s$. Writing $h(y)=\int_0^{h(y)}ds$ and exchanging the order of integration,
+\begin{equation*}
+L(r)=\int dy\,\Theta(h-r)\int_0^{h}ds
+=\int_0^{h_{\max}}ds\,\big|\{y:\,h(y)>\max(s,r)\}\big|
+=r\,m(r)+\int_r^{h_{\max}}m(s)\,ds .
+\end{equation*}
+For $s<r$ the condition is $h>r$, which gives the first term. For $s\ge r$ it is $h>s$, which gives
+the second. Differentiating, $dL/dr=m(r)+r\,m'(r)-m(r)=r\,m'(r)\le0$. The threshold therefore costs
+length only where the width of the profile changes with level: where the profile has edges.
+
+\emph{Symmetric, single-peaked profile.} Suppose $h$ is even, takes its maximum at $y=0$, and
+decreases strictly in $|y|$. Then $\{h>r\}$ is the interval $|y|<y_c$, with the edge $y_c(r)$ given by
+$h(y_c)=r$, i.e.\ $y_c=h^{-1}(r)$ on $y\ge0$. Its width is $m(r)=2y_c(r)$. Since $h$ is even,
+\begin{equation*}
+L(r)=\int_{-y_c}^{y_c}h(y)\,dy=2\int_0^{y_c(r)}h(y)\,dy
+=\Leff-2\int_{y_c(r)}^{\infty}h(y)\,dy .
+\end{equation*}
+The last form writes $L$ as $\Leff$ minus the two tails cut off beyond $\pm y_c$. With
+$\Delta(r)\equiv\Leff-L(r)$ the lost length, \eqref{eq:BL0} reads
+\begin{equation*}
+\BL_0=\frac{|B_c|}{f}\,\Leff-\frac{|B_c|}{f}\,\Delta(r)
+=\frac{|B_c|}{f}\,\Leff-NB_n\,\frac{\Delta(r)}{r}.
+\end{equation*}
+The first term is the linear field integral of $N=0$. The second, the field integral lost to the
+threshold, depends on the current only through $\Delta(r)/r$. How it behaves is set by the decay of
+the tails of $h$:
+\begin{itemize}[leftmargin=1.5em]
+\item \emph{Power-law tail}, $h\simeq C\,|y|^{-n}$ with $n>1$. Then $y_c\simeq(C/r)^{1/n}$ and
+$\Delta\simeq2\int_{y_c}^\infty C\,y^{-n}dy=2C\,y_c^{1-n}/(n-1)$, so
+\begin{equation*}
+\Delta(r)\simeq\frac{2\,C^{1/n}}{n-1}\,r^{(n-1)/n},\qquad
+NB_n\frac{\Delta}{r}\propto r^{-1/n}\propto|B_c|^{1/n}.
+\end{equation*}
+The loss grows more slowly than $|B_c|$, so $\BL_0$ becomes linear with slope $\Leff/f$ at large
+current.
+\item \emph{Exponential tail}, $h\simeq e^{-|y|/\lambda}$. Then $y_c\simeq\lambda\ln(1/r)$ and
+$\Delta\simeq2\lambda r$, so the loss is the constant $2\lambda NB_n$: $\BL_0$ is linear with an offset.
+\item \emph{Compact profile}, $h=0$ beyond $|y|=y_{\max}$. Then $\Delta(r)\to0$ as $r\to0$ at a rate set
+by the shape of the edges. For vertical edges the loss is zero above the turn-on current (top hat,
+below).
+\end{itemize}
+In every case SG0 turns on at the current where the peak reaches the threshold,
+$h_{\max}|B_c|/f=NB_n$, and $L\to\Leff$ as $|I_0|\to\infty$.
+
+\emph{Half-sigmoid (the profile used).} For $h=A/[1+(|y|/y_{50})^n]$, $h_{\max}=A$, and the edge
+follows from solving $h(y_c)=r$ for $0<r<A$:
+\begin{equation*}
+\frac{A}{1+u_c^n}=r
+\ \Longleftrightarrow\
+u_c^n=\frac{A}{r}-1
+\ \Longleftrightarrow\
+u_c\equiv\frac{y_c}{y_{50}}=\Big(\frac{A}{r}-1\Big)^{1/n}.
+\end{equation*}
+The substitution $u=y/y_{50}$, $dy=y_{50}\,du$, in $L=2\int_0^{y_c}h\,dy$ gives
+\begin{equation*}
+L=2\,A\,y_{50}\int_0^{u_c}\frac{du}{1+u^n},
+\end{equation*}
+which is \eqref{eq:Lcut}. For $u_c\to\infty$, the substitution $t=u^n$, $du=\tfrac1n\,t^{1/n-1}dt$,
+turns the integral into a Beta function:
+\begin{equation*}
+\int_0^{\infty}\frac{du}{1+u^n}
+=\frac1n\int_0^{\infty}\frac{t^{1/n-1}}{1+t}\,dt
+=\frac1n\,\mathrm B\Big(\frac1n,1-\frac1n\Big)
+=\frac1n\,\Gamma\Big(\frac1n\Big)\Gamma\Big(1-\frac1n\Big)
+=\frac{\pi/n}{\sin(\pi/n)} .
+\end{equation*}
+This uses $\int_0^\infty t^{a-1}(1+t)^{-a-b}dt=\mathrm B(a,b)$ with $a=1/n$, $b=1-1/n$, and Euler's
+reflection formula $\Gamma(a)\Gamma(1-a)=\pi/\sin(\pi a)$. Convergence requires $n>1$. The result is
+$\Leff$ of Eq.~\eqref{eq:leff}. The tail is a power law with $C=A\,y_{50}^n$, so the general result
+gives
+\begin{equation*}
+\Delta\simeq\frac{2\,A\,y_{50}}{n-1}\Big(\frac{r}{A}\Big)^{(n-1)/n},\qquad
+\BL_0\simeq\frac1f\bigg[\,|B_c|\,\Leff-\frac{2\,A\,y_{50}}{n-1}
+\Big(\frac{fNB_n}{A}\Big)^{(n-1)/n}|B_c|^{1/n}\bigg],
+\end{equation*}
+for $r\ll A$. The loss grows as $|B_c|^{1/n}$, about $|I_0|^{0.37}$ for $n\simeq2.7$.
+
+\emph{Top hat.} For the top hat of length $\ell_0$, $h=1$ for $|y|<\ell_0/2$ and $0$ outside, so
+$h_{\max}=1$ and $m(s)=\ell_0$ for every $s<1$. The layer-cake form gives $L=r\ell_0+(1-r)\ell_0=\ell_0$
+for $r<1$, and $L=0$ for $r\ge1$. This is the rule quoted below: $L=\ell_0$ if $|B_c|/f>NB_n$, and
+$L=0$ otherwise. Vertical edges lose no length to the threshold, since $m'=0$ below the peak.
+
+Three SG0 field models are fitted: $k\,I_0$ with the measured profile; $\beta_0 I_0$ with the measured
+profile; and $\beta_0 I_0$ with the top hat of length $\ell_0$ of the analytical note, for which
+$L=\ell_0$ if $|B_c|/f>NB_n$ and $L=0$ otherwise.
+
+\subsection{Transfer between the stages}
+\label{sec:interstage}
+
+After SG0 each atom has $c_0^{\rm out}=\T_{q_0}(c;\D_{c,0})$.
+
+\paragraph{Parallel fields} [155]--[156]. The field direction does not change and the branch is kept,
+$q_1=q_0$. The atom enters SG1 with $c_1^{\rm in}=\T_{q_0}(c;\D_{c,0})$, already turned towards the
+pole that SG1 also drives it to.
+
+\paragraph{Antiparallel fields} [157]--[171]. The field reverses between the stages. The electron
+follows it adiabatically and is mirror-imaged, while the slow nucleus does not:
+\begin{equation}
+\theta_e\to\pi-\theta_e\ \ (c_1^{\rm in}=-c_0^{\rm out}),\qquad \theta_n\to\theta_n,\qquad
+q_1=+1\ \text{iff}\ c_n<-\T_{q_0}(c;\D_{c,0}).
+\label{eq:mirror}
+\end{equation}
+The new SG1 branch boundary $c_n=-\T_{q_0}(c)$ cuts each SG0 triangle in two classes:
+\emph{retained-label} atoms ($q_1=q_0$), which enter SG1 counter-prepared and must first be turned
+back through the equator, and \emph{reversed-label} atoms ($q_1=-q_0$), which enter
+constructively prepared.
+
+\subsection{Force in SG1 and displacement at the camera}
+\label{sec:sg1}
+
+Inside SG1 the force on an atom is $F_z(t)=\mu_eG_1\cos\theta_e(t)$, and its alignment follows the
+transfer map continuously. A momentum increment received at time $t$ acts for the rest of the magnet,
+$T_1-t$, and for the whole drift $T_d$, so the displacement at the camera is [187]--[194]
+\begin{equation}
+z=\frac{\mu_eG_1}{M}\int_0^{T_1}(T_1+T_d-t)\cos\theta_e(t)\,dt,
+\qquad T_1=\frac{\ell_1}{v_a},\qquad \DIR\equiv\frac{T_d}{T_1}.
+\label{eq:z}
+\end{equation}
+$\DIR$ is the drift-to-interaction ratio. Changing to the running dose $\lambda=\D_{c,1}t/T_1$ and
+writing the drift in dose units, $\rho=\DIR\,\D_{c,1}$, the alignment is
+$\cos\theta_e(\lambda)=\tanh(\operatorname{artanh}c+\lambda)$ for an atom entering with $c$
+($q_1=+1$). For a fully aligned atom
+\begin{equation}
+z_{\rm full}=K_z\Big(\DIR+\tfrac12\Big),\qquad K_z=\frac{\mu_eG_1T_1^2}{M},
+\label{eq:zfull}
+\end{equation}
+where $\tfrac12K_z$ is the deflection inside the magnet and $K_z\DIR$ the one gained in the drift.
+Dividing \eqref{eq:z} by $z_{\rm full}$ gives the normalized single-atom response [204], [211]:
 \begin{equation}
 \boxed{\;
-\tilde z_{\rm ex}(c;\D_{c,1},\rho)=
-\frac{\displaystyle\int_0^{\D_{c,1}}(\D_{c,1}+\rho-\lambda)\tanh(\operatorname{artanh}c+\lambda)\,d\lambda}
+\tilde z(c;\D_{c,1},\rho)=
+\frac{\displaystyle\int_0^{\D_{c,1}}(\D_{c,1}+\rho-\lambda)\,\tanh(\operatorname{artanh}c+\lambda)\,d\lambda}
 {\rho\,\D_{c,1}+\D_{c,1}^2/2}\;}
 \label{eq:zex}
 \end{equation}
-It lies between $-1$ and $+1$. In the long-drift limit it reduces to
-$\tilde z=\D_{c,1}^{-1}\ln(\cosh\D_{c,1}+c\sinh\D_{c,1})$, and for a small dose
-$\tilde z\simeq c+\tfrac12\D_{c,1}(1-c^2)$: each atom is pushed in proportion to its average
-$c_e$ during the passage. The closed form in terms of the dilogarithm [203--207] is the analytic
-evaluation of the same integral.
+$(\D_{c,1}+\rho-\lambda)$ is the lever arm of the kick received at dose $\lambda$. The response lies
+in $[-1,1]$, with $\tilde z(\pm1)=\pm1$. For a small dose
+\begin{equation}
+\tilde z\simeq c+\delta\,(1-c^2),\qquad
+\delta=\D_{c,1}\,\frac{\rho/2+\D_{c,1}/6}{\rho+\D_{c,1}/2}\ \xrightarrow{\ \rho\gg\D_{c,1}\ }\
+\tfrac12\D_{c,1},
+\label{eq:zsmall}
+\end{equation}
+a classical moment ($\tilde z=c$) plus the alignment gained inside SG1. The closed form in terms of
+the dilogarithm [203]--[207] is the analytic evaluation of the same integral.
 
 \subsection{Ensemble responses}
+\label{sec:ensemble}
 
-By inversion symmetry the normalized separation equals the $q_1=+1$ branch centroid [213--216].
-Writing $\tilde z(\cdot)\equiv\tilde z_{\rm ex}(\cdot;\D_{c,1},\DIR\,\D_{c,1})$:
+By inversion symmetry the $-$ beam is the mirror image of the $+$ beam, so the separation is set by
+the centroid of the $q_1=+1$ beam [213]--[216]. Write
+$\tilde z(\cdot)\equiv\tilde z(\cdot\,;\D_{c,1},\rho)$ and $\T_\pm(c)\equiv\T_{\pm1}(c;\D_{c,0})$.
 \begin{align}
-\Z^\pp&=\tfrac12\int_{-1}^{1}(1+c)\,\tilde z\big(\T_+(c;\D_{c,0})\big)\,dc
+\Z_{\rm par}(\D_{c,0})&=\tfrac12\int_{-1}^{1}(1+c)\,\tilde z\big(\T_+(c)\big)\,dc
 &&\text{[217]}\label{eq:Zpar}\\
-\Z^\pa_{\rm geom}&=\tfrac12\int_{-1}^{1}\Big[L_+(c)\,\tilde z\big(-\T_+(c)\big)
+\Z_{\rm geom}(\D_{c,0})&=\tfrac12\int_{-1}^{1}\Big[L_+(c)\,\tilde z\big(-\T_+(c)\big)
 +L_-(c)\,\tilde z\big(-\T_-(c)\big)\Big]dc
-&&\text{[218--221]}\\
-&\qquad L_+=1+\min[c,-\T_+(c)],\quad L_-=\max[0,-\T_-(c)-c]\nonumber\\
-\Z^\pa_{\rm ret}&=\tfrac12\int_{-1}^{1}(1+c)\,\tilde z\big(-\T_+(c)\big)\,dc
-&&\text{[251]}
+&&\text{[218]--[221]}\label{eq:Zgeom}\\
+\Z_{\rm ret}(\D_{c,0})&=\tfrac12\int_{-1}^{1}(1+c)\,\tilde z\big(-\T_+(c)\big)\,dc
+&&\text{[251]}\label{eq:Zret}
 \end{align}
-$L_\pm$ are the heart-shaped weights cut by the new SG1 branch boundary. $\Z_{\rm ret}$ assumes that
-every atom keeps its label. The antiparallel response actually fitted is the mixture [252--253]
+with the cut heart weights
 \begin{equation}
-\Z^\pa=(1-w_{\rm ret})\,\Z^\pa_{\rm geom}+w_{\rm ret}\,\Z^\pa_{\rm ret},\qquad
-w_{\rm ret}=1-e^{-\RLC\,\D_{c,0}} .
+L_+(c)=1+\min\!\big[c,-\T_+(c)\big],\qquad L_-(c)=\max\!\big[0,-\T_-(c)-c\big].
+\label{eq:Lpm}
 \end{equation}
-The retained-label term is phenomenological. It stands in for unresolved fringe-field dynamics and is
-not part of pure CQD.
+\begin{itemize}[nosep]
+\item $\Z_{\rm par}$: parallel fields; the SG0 output enters SG1 unchanged.
+\item $\Z_{\rm geom}$: antiparallel fields, strict mirror-and-rebranch rule (pure CQD). The
+$q_1=+1$ beam collects the retained-label atoms of the $q_0=+1$ triangle (measure $L_+$) and the
+reversed-label atoms of the $q_0=-1$ triangle (measure $L_-$); both enter SG1 mirrored.
+\item $\Z_{\rm ret}$: antiparallel fields if every atom kept its SG0 label.
+\end{itemize}
+At $\D_{c,0}=0$, $L_++L_-=1-c$ and $\Z_{\rm geom}(0)=\Z_{\rm par}(0)\equiv\Z_0$: both configurations
+share the same baseline. For a weak SG1 dose $\Z_0\simeq\tfrac13+\tfrac23\delta$, while
+$\Z_{\rm ret}(0)\simeq-\tfrac13+\tfrac23\delta\ne\Z_0$.
 
-\subsection{Absolute scale from the 13-pixel baseline}
-
-At $I_0=0$ both configurations reduce to $\Z_0(\D_{c,1})=\Z^\pp(0,\D_{c,1})$, with
-$\Z_0\simeq\tfrac13+\tfrac13\D_{c,1}$ for a weak dose. Because $D=D_{\rm sat}\Z$ and $D(0)=13$~px,
-the mechanical scale cancels and the model curve is [240--241]
+\paragraph{Antiparallel mixture.} Pure CQD, $\Z_{\rm geom}$, predicts that the antiparallel
+separation grows with $I_0$. The response fitted to the antiparallel set is the mixture [252]--[253]
 \begin{equation}
-\boxed{\;
-\Delta D_s(I_0)=13\left[\frac{\Z_s\big(\D_{c,1}I_0/I_\star,\;\D_{c,1}\big)}{\Z_0(\D_{c,1})}-1\right],
-\qquad s=\pp,\pa .\;}
-\label{eq:model}
+\Z_{\rm anti}=(1-w)\,\Z_{\rm geom}+w\,\Z_{\rm ret},
+\label{eq:mix}
 \end{equation}
-The remaining geometric quantity, $\DIR$, is eliminated with a second use of the baseline [249]:
+in which an atom keeps its SG0 label with probability $w$. The retained-label weight is a function of
+the SG0 dose with one parameter $p$:
 \begin{equation}
-13=K_{\rm pix}\big(\DIR+\tfrac12\big)\,\Z_{0,\rm ex}(\D_{c,1},\DIR),\qquad
-K_{\rm pix}=\frac{2\mu_eG_1T_1^2}{M_ad_{\rm pix}}=6.47~\text{px}.
-\label{eq:dir}
+w(\D_{c,0})=
+\begin{cases}
+\min\!\big(1,\ \kappa\,\D_{c,0}\big) & \text{linear form},\ p=\kappa,\\
+1-e^{-\RLC\,\D_{c,0}} & \text{exponential form},\ p=\RLC .
+\end{cases}
+\label{eq:wret}
 \end{equation}
-For every trial $\D_{c,1}$ the scalar equation~\eqref{eq:dir} is solved for $\DIR$. The drift length
-$L_d=\DIR\cdot\ell_1^{\rm eff}$ is therefore an \emph{inferred} quantity.
+Both forms give $w(0)=0$, which keeps the baseline (needed since $\Z_{\rm ret}(0)\ne\Z_0$), and share
+the initial slope $p$. The retained-label term is phenomenological: it stands in for unresolved
+fringe-field dynamics between the stages and is not part of pure CQD.
 
-%==========================================================================
+\subsection{Separation in pixels and the baseline}
+\label{sec:baseline}
+
+The two beams move apart symmetrically, so the peak-to-peak separation is $2z$. In pixels of size
+$d_{\rm pix}$,
+\begin{equation}
+\Dsep=\Kpix\Big(\DIR+\tfrac12\Big)\,\Z,\qquad
+\Kpix=\frac{2K_z}{d_{\rm pix}}=\frac{2\mu_eG_1T_1^2}{M\,d_{\rm pix}} .
+\label{eq:Dsep}
+\end{equation}
+$\Kpix$ is the mechanical scale, $\DIR+\tfrac12$ the lever factor and $\Z\le1$ the CQD ensemble
+response. At $I_0=0$ only SG1 acts, and the model must reproduce the measured zero-current separation
+[249]:
+\begin{equation}
+\boxed{\;\Kpix\Big(\DIR+\tfrac12\Big)\,\Z_{\rm par}\big(0;\,\D_{c,1},\,\rho=\DIR\,\D_{c,1}\big)=\Dsepz\;}
+\label{eq:baseline}
+\end{equation}
+Two choices of $\DIR$ are available.
+\begin{itemize}[nosep]
+\item \emph{From the baseline} (the default). For every trial $\D_{c,1}$ the scalar equation
+\eqref{eq:baseline} is solved for $\DIR$. The drift length $L_d=\DIR\,\ell_1$ is then inferred,
+not imposed, and $\DIR$ absorbs any scale error in $\Kpix$. Since $\Z_0$ grows with $\D_{c,1}$
+($\Z_0\simeq\tfrac13+\tfrac23\delta$), a larger SG1 dose gives a smaller $\DIR$, so $\DIR$
+differs between fits that reach different $\D_{c,1}$.
+\item \emph{Geometric}. $\DIR=\DIR_{\rm geom}=\ell_{\rm SG1\to screen}/\ell_1$ for every
+$\D_{c,1}$, and \eqref{eq:baseline} is not imposed. The left side of \eqref{eq:baseline} then
+differs from $\Dsepz$; the difference measures the error of the absolute deflection budget
+($G_1$, $v_a$, $d_{\rm pix}$, centroid vs.\ peak).
+\end{itemize}
+In both cases the fitted function is \eqref{eq:dD} below, which uses only $\Z/\Z_0$ and the
+measured $\Dsepz$, so $\DIR$ enters the fit only through $\rho=\DIR\,\D_{c,1}$, the weight of the
+drift relative to the kicks inside SG1.
+
+Subtracting the baseline from \eqref{eq:Dsep}, the mechanical scale cancels [240]--[241]:
+\begin{equation}
+\boxed{\;\Delta D_s=\Dsepz\left[\frac{\Z_s}{\Z_0}-1\right],\qquad
+\Z_0=\Z_{\rm par}(0;\D_{c,1},\rho).\;}
+\label{eq:dD}
+\end{equation}
+For parallel fields $\Delta D_\pp$ saturates at $\Dsepz(1/\Z_0-1)$ when $\Z_{\rm par}\to1$.
+
 \subsection{Leading-order picture of the parallel curve}
 \label{sec:leading}
 
-Expanding to first order in both doses, $\T_+(c)\simeq c+\D_{c,0}(1-c^2)$ and
-$\tilde z\simeq c+\tfrac12\D_{c,1}(1-c^2)$. The heart-weighted integrals are
-$\tfrac12\int(1+c)c\,dc=\tfrac13$ and $\tfrac12\int(1+c)(1-c^2)\,dc=\tfrac23$, hence
+To first order in both doses, $\T_+(c)\simeq c+\D_{c,0}(1-c^2)$ and
+$\tilde z\simeq c+\delta(1-c^2)$. With $\tfrac12\int(1+c)\,c\,dc=\tfrac13$ and
+$\tfrac12\int(1+c)(1-c^2)\,dc=\tfrac23$:
 \begin{equation}
-\Z^\pp\simeq\tfrac13+\tfrac23\D_{c,0}+\tfrac13\D_{c,1}
+\Z_{\rm par}\simeq\tfrac13+\tfrac23\big(\D_{c,0}+\delta\big)
 \quad\Longrightarrow\quad
-\frac{\Delta D^\pp}{13}\simeq2\,\D_{c,0}=2\alpha_0I_0 .
+\frac{\Delta D_\pp}{\Dsepz}\simeq2\,\D_{c,0}=2\,\D_{c,1}\frac{\BL_0(I_0)}{\BL_1}.
+\label{eq:leading}
 \end{equation}
-With the $f=1$ value $\alpha_0=0.057$~A$^{-1}$ this predicts about $1.5$~px\,A$^{-1}$, against about $1.3$~px\,A$^{-1}$ in the data; the difference
-comes from the $\D_{c,1}$ term in $\Z_0$ and from the onset of saturation. \emph{The slope of the
-parallel curve measures, almost directly, how fast SG0 rotates electron moments per ampere.} This is
-why $\alpha_0$, and hence $k_i$, is robust against the SG1 calibration, while $\D_{c,1}$ is not.
+The initial slope of the parallel curve thus measures, almost directly, how fast SG0 rotates the
+electron moments per ampere, i.e.\ $k_i\,|\gamma_e|\,\BL_0/(v_a I_0)$. This is why the parallel set
+fixes $k_i$ through the SG0 field integral and depends only weakly on the SG1 calibration.
 
 %==========================================================================
-\section{Calibration inputs and fitting method}
-\label{sec:method}
+\section{The functions fitted}
+\label{sec:fitfunc}
 
-\paragraph{SG0 field scaling.} Revision~F divides the SG0 field, and hence $\BL_0$, by $f=7$. Only the
-dose link~\eqref{eq:link} changes:
+Collecting \eqref{eq:link}, \eqref{eq:baseline} and \eqref{eq:dD}, the two model functions of the
+SG0 current are
+\begin{align}
+\Delta D_\pp(I_0;\,\D_{c,1})&=\Dsepz\left[
+\frac{\Z_{\rm par}\big(\D_{c,0}(I_0);\D_{c,1},\rho\big)}{\Z_{\rm par}(0;\D_{c,1},\rho)}-1\right],
+\label{eq:fitpar}\\[4pt]
+\Delta D_\pa(I_0;\,\D_{c,1},p)&=\Dsepz\left[
+\frac{(1-w)\,\Z_{\rm geom}\big(\D_{c,0}(I_0)\big)+w\,\Z_{\rm ret}\big(\D_{c,0}(I_0)\big)}
+{\Z_{\rm par}(0;\D_{c,1},\rho)}-1\right],
+\label{eq:fitanti}
+\end{align}
+with, at every current,
 \begin{equation}
-\D_{c,0}(I_0)=\D_{c,1}\,\frac{I_0}{f\,I_\star},\qquad fI_\star=7\times1.03869~\text{A}=7.2708~\text{A}.
+\D_{c,0}(I_0)=\D_{c,1}\,\frac{\BL_0(I_0)}{\BL_1},\qquad
+w=w\big(\D_{c,0}(I_0);p\big),\qquad
+\rho=\DIR(\D_{c,1})\,\D_{c,1},
+\label{eq:fitaux}
 \end{equation}
-Because $\BL_0$ enters only through $B_0\ell_0^{\rm eff}$, this is equivalent to an effective SG0 length
-$\ell_0^{\rm eff}=0.040/7=0.571$~cm at the measured field. $f$ is a \emph{fixed calibration input}; the
-measured case $f=1$ is reported for comparison and Section~\ref{sec:fscan} maps the dependence on $f$.
-
-\paragraph{Fixed inputs.} $\beta_0=0.031895$~T\,A$^{-1}$, $B_1=0.018931$~T, $\ell_0^{\rm eff}=0.040$~m,
-$\ell_1^{\rm eff}=0.070$~m, $G_1=10.779$~T\,m$^{-1}$, $v_a=600.5$~m\,s$^{-1}$,
-$|\gamma_e|=1.76086\times10^{11}$~rad\,s$^{-1}$\,T$^{-1}$, $K_{\rm pix}=6.47$~px, $D_0=13$~px. Unless
-stated otherwise, $\DIR$ is solved from the baseline equation~\eqref{eq:dir}.
-
-\paragraph{Objective.} Each data set is fitted by minimizing
-\begin{equation}
-\chi^2=\sum_{j=1}^{15}\left(\frac{\Delta D_j^{\rm model}-\Delta D_j^{\rm data}}{\sigma_j}\right)^2
-\end{equation}
-with the per-point uncertainties of the data file. Uncertainties on fitted parameters are profile
-$\Delta\chi^2=1$ intervals (one-parameter fits) or curvature errors $\sqrt{2/\chi''}$. The model is
-evaluated with Gauss--Legendre quadrature of \eqref{eq:zex}--\eqref{eq:Zpar}, and $\DIR$ by bisection
-of~\eqref{eq:dir}.
-
-\paragraph{Free parameters.} The parallel model has one free parameter, $\D_{c,1}$, equivalent to
-$k_i=\D_{c,1}v_a/(|\gamma_e|\BL_1)$. Pure CQD adds none for the antiparallel set, so its antiparallel
-curve is a prediction once $k_i$ is fixed. The phenomenological retained-label term adds one
-parameter, $\kappa$ or $\RLC$.
+$\BL_0$ from \eqref{eq:BL0}, and $\DIR(\D_{c,1})$ the root of \eqref{eq:baseline}. The parallel function has \textbf{one} free
+parameter, $\D_{c,1}$ (equivalently $k_i$); pure CQD adds none for the antiparallel set, and the
+retained-label weight adds one, $p=\kappa$ or $\RLC$.
 
 %==========================================================================
-\section{Recommended fit at \texorpdfstring{$f=7$}{f=7}: parallel set first, then \texorpdfstring{$k_i$}{ki} borrowed}
-\label{sec:recommended}
+\section{Parameters}
+\label{sec:params}
 
-\paragraph{Step 1: parallel set, pure CQD.} Minimizing $\chi^2_\pp(\D_{c,1})$ gives
-\begin{equation}
-\D_{c,1}=1.037,\qquad k_i=\frac{\D_{c,1}v_a}{|\gamma_e|\BL_1}=(2.67^{+0.60}_{-0.48})\times10^{-6},\qquad
-\chi^2_\pp=2.83~(15~\text{points}),
-\end{equation}
-with $\alpha_0=\D_{c,1}/(fI_\star)=0.143$~A$^{-1}$, $\D_{c,0}(3.64~\text{A})=0.52$, $\Z_{0,\rm ex}=0.603$
-and $\DIR=2.83$ ($L_d=0.198$~m, inferred). Fixing instead the reported $L_d=0.403$~m ($\DIR=5.757$)
-gives $k_i=(2.59^{+0.51}_{-0.43})\times10^{-6}$ with $\chi^2_\pp=4.10$.
-
-\paragraph{Step 2: antiparallel set with $k_i$ fixed.} Pure CQD now has no free parameter. Its strict
-mirror-and-rebranch prediction rises to $+0.82$~px at 3.64~A, whereas the data fall to $-2.01$~px:
-$\chi^2_\pa=109$. Fitting only the retained-label weight,
-\begin{equation}
-\Z^\pa=(1-w_{\rm ret})\Z^\pa_{\rm geom}+w_{\rm ret}\Z^\pa_{\rm ret},\qquad
-w_{\rm ret}=\kappa\,\D_{c,0}\quad\text{or}\quad w_{\rm ret}=1-e^{-\RLC\,\D_{c,0}},
-\end{equation}
-gives $\kappa=0.249\pm0.024$ ($\chi^2_\pa=0.62$) or $\RLC=0.264\pm0.027$ ($\chi^2_\pa=0.80$). Both
-forms vanish at $\D_{c,0}=0$ and so preserve the common baseline.
+Table~\ref{tab:params} lists every quantity of the model. Fixed inputs are set in Section~9.1 of the
+script (constants, apparatus and SG1 calibration) and Section~9.5 (SG0 field); the switches $f$ and
+$N$, the choice of $\DIR$ (Section~\ref{sec:baseline}), and the given $k_i$ of Sections~\ref{sec:inverse} and~\ref{sec:length}, are set at the top of
+the script. Their values
+are not repeated here.
 
 \begin{center}
-\fbox{\parbox{0.92\textwidth}{\centering\textbf{Key result ($f=7$ fixed, $\DIR$ from the 13-px baseline, 2026-07-06 data)}\\[4pt]
-Parallel, pure CQD: $\;k_i=(2.67^{+0.60}_{-0.48})\times10^{-6}$ ($\D_{c,1}=1.037$), $\;\chi^2=2.83$ for 15 points.\\[2pt]
-Antiparallel, $k_i$ fixed: pure CQD $\chi^2=109$; with $w_{\rm ret}=\kappa\D_{c,0}$,
-$\kappa=0.249\pm0.024$, $\chi^2=0.62$ for 15 points.\\[2pt]
-Retained fraction: $w_{\rm ret}=\kappa\alpha_0I_0\approx0.036~\text{A}^{-1}\times I_0$, i.e.\ 13\% at 3.64~A.}}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{>{\raggedright}p{2.6cm}>{\raggedright}p{6.3cm}>{\raggedright\arraybackslash}p{5.6cm}}
+\caption{Quantities of the model. Script names refer to \code{SG0\_field\_profile\_analysis.jl}.}
+\label{tab:params}\\
+\toprule
+Symbol & Meaning & Source / script name\\
+\midrule
+\endfirsthead
+\toprule
+Symbol & Meaning & Source / script name\\
+\midrule
+\endhead
+\multicolumn{3}{l}{\emph{Free parameters}}\\
+$\D_{c,1}$ & SG1 collapse dose; equivalent to $k_i$ by \eqref{eq:ki} & fitted, step 1; \code{Dc1}\\
+$p=\kappa$ (or $\RLC$) & slope of the retained-label weight \eqref{eq:wret} & fitted, step 2; \code{p}\\
+\midrule
+\multicolumn{3}{l}{\emph{Derived inside the model}}\\
+$k_i$ & CQD collapse constant \eqref{eq:ki} & \code{ki\_from\_dose(Dc1)}\\
+$\DIR$, $\rho$ & drift-to-interaction ratio, drift in dose units & root of \eqref{eq:baseline}, or $\DIR_{\rm geom}$; \code{solve\_DIR}, switch \code{DIR\_MODE}\\
+$\Z_0$ & baseline response $\Z_{\rm par}(0)$ & \code{Z0}\\
+$\D_{c,0}(I_0)$ & SG0 dose at each current \eqref{eq:link} & \code{Dc0}\\
+$w(\D_{c,0})$ & retained-label weight \eqref{eq:wret} & \code{w\_ret}\\
+\midrule
+\multicolumn{3}{l}{\emph{Fixed inputs: constants and atom}}\\
+$\mu_e$, $|\gamma_e|$ & electron magnetic moment, gyromagnetic ratio & CODATA; $\mu_e$, \code{CQD.}$\gamma$\code{e}\\
+$M$ & atomic mass of ${}^{39}$K & \code{K39\_params.M}\\
+$v_a$ & beam speed, $\sqrt{9\pi k_BT/(8M)}$, the mean speed of the effusive (flux-weighted) beam at oven temperature $T$ & \code{CQD.v\_a}\\
+\midrule
+\multicolumn{3}{l}{\emph{Fixed inputs: SG1 and camera}}\\
+$I_1$, $G_1$, $B_1$ & SG1 current, gradient and field & module calibration; \code{I1}, \code{G1}, \code{B1}\\
+$\ell_1$ & SG1 length & \code{y\_SG}\\
+$T_1=\ell_1/v_a$ & time inside SG1 & \code{CQD.T1}\\
+$\BL_1=B_1\ell_1$ & SG1 field integral & \code{CQD.BL1}\\
+$K_z$, $\Kpix$ & deflection scale \eqref{eq:zfull}, mechanical scale \eqref{eq:Dsep} & \code{CQD.Kz}, \code{CQD.K}$\Delta$\code{\_pix}\\
+$d_{\rm pix}$ & camera pixel size & \code{CAM\_PIXELSIZE}\\
+$\Dsepz$ & measured zero-current separation & \code{CQD.Dsep0\_px}\\
+\midrule
+\multicolumn{3}{l}{\emph{Fixed inputs: SG0 field}}\\
+$A$, $y_{50}$, $n$ & half-sigmoid profile \eqref{eq:profile} & Chapter 1 global fit; \code{G.p}\\
+$\Leff$ & effective SG0 length \eqref{eq:leff}, full profile & \code{L\_eff}, \code{leff\_mm}\\
+$B_c(I_0)$ & center field \eqref{eq:bc}: $k$; $\beta_0$ & \code{cal\_lin.c}, $\beta$\code{0}\\
+$\ell_0$ & top-hat SG0 length of the analytical note & \code{L0\_TOPHAT}\\
+$f$ & SG0 field divisor & \code{F\_DIV}\\
+$N$, $B_n$ & field threshold $NB_n$ of \eqref{eq:BL0} & \code{N\_BN}, \code{CQD\_Bn}\\
+$L(I_0)$ & effective SG0 length above the threshold \eqref{eq:Lcut} & \code{lcut\_mm}\\
+$\BL_0(I_0)$ & SG0 field integral \eqref{eq:BL0} & \code{BL0\_lin}, \code{BL0\_}$\beta$\code{0}, \code{BL0\_}$\beta$\code{0\_tophat}\\
+\midrule
+\multicolumn{3}{l}{\emph{Data}}\\
+$I_{0,j}$, $y_j$, $\sigma_j$ & SG0 current, measured $\Delta D_s$, uncertainty & Section 7 of the script; \code{curves}\\
+\bottomrule
+\end{longtable}
 \end{center}
 
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}
-\begin{axis}[width=0.86\textwidth,height=0.52\textwidth,xlabel={SG0 current $I_0$ (A)},
-  ylabel={$\Delta D$ (px)},xmin=-0.1,xmax=3.8,ymin=-3.0,ymax=6.6,grid=major,grid style={gray!20},
-  legend pos=north west,legend style={font=\footnotesize,draw=none,fill=white,fill opacity=0.85,text opacity=1},legend cell align=left]
-\addplot[parcol,thick] table[x=I0_A,y=dD_parallel_px,col sep=comma]{fit_curves_f7_20260706.csv};
-\addlegendentry{parallel: pure CQD fit, $k_i=2.67\times10^{-6}$}
-\addplot[antcol,thick] table[x=I0_A,y=dD_antiparallel_px,col sep=comma]{fit_curves_f7_20260706.csv};
-\addlegendentry{antiparallel: same $k_i$, $w_{\rm ret}=\kappa\D_{c,0}$}
-\addplot[gray,densely dotted,thick] table[x=I0_A,y=dD_antiparallel_pureCQD_px,col sep=comma]{fit_curves_f7_20260706.csv};
-\addlegendentry{antiparallel: same $k_i$, pure CQD}
-\addplot[only marks,mark=diamond*,mark size=3pt,parcol,error bars/.cd,y dir=both,y explicit]
-  table[x=I0_A,y=dD_parallel_px,y error=sigma_parallel_px,col sep=comma]{spin_resolved_sep_20260706.csv};
-\addlegendentry{parallel data}
-\addplot[only marks,mark=square*,mark size=2pt,antcol,error bars/.cd,y dir=both,y explicit]
-  table[x=I0_A,y=dD_antiparallel_px,y error=sigma_antiparallel_px,col sep=comma]{spin_resolved_sep_20260706.csv};
-\addlegendentry{antiparallel data}
-\addplot[gray,dashed,forget plot] coordinates{(-0.1,0)(3.8,0)};
-\end{axis}
-\end{tikzpicture}
-\caption{Recommended reduction at $f=7$. The parallel curve is a one-parameter pure CQD fit; its $k_i$
-is used unchanged for the antiparallel set, where only the retained-label weight is fitted. Curves are
-tabulated in \texttt{fit\_curves\_f7\_20260706.csv}.}
-\label{fig:recommended}
-\end{figure}
-
-\begin{table}[h]
-\centering
-\caption{Data and fit values at the measured currents ($\Delta D$ in px). ``$f=7$'' is the recommended
-fit; ``$f=1$'' is the parallel fit with the measured SG0 field. The last column is the pure CQD
-antiparallel prediction at the $f=7$ value of $k_i$.}
-\label{tab:points}
-\footnotesize\setlength{\tabcolsep}{5pt}
-\begin{tabular}{lcccccc}
-\toprule
- & \multicolumn{3}{c}{parallel} & \multicolumn{3}{c}{antiparallel}\\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
-$I_0$ (A) & data & fit $f=7$ & fit $f=1$ & data & fit $f=7$ & pure CQD\\
-\midrule
-0.000 & $-0.047\pm0.50$ & 0.000 & 0.000 & $0.049\pm0.48$ & 0.000 & 0.000 \\
-0.005 & $-0.045\pm0.50$ & 0.007 & 0.007 & $0.050\pm0.48$ & $-$0.002 & 0.000 \\
-0.012 & $-0.043\pm0.50$ & 0.018 & 0.017 & $0.052\pm0.48$ & $-$0.005 & 0.000 \\
-0.043 & $-0.030\pm0.51$ & 0.064 & 0.060 & $0.058\pm0.49$ & $-$0.019 & 0.000 \\
-0.125 & $0.028\pm0.51$ & 0.185 & 0.173 & $0.063\pm0.50$ & $-$0.057 & 0.001 \\
-0.431 & $0.442\pm0.50$ & 0.628 & 0.594 & $-0.016\pm0.52$ & $-$0.197 & 0.012 \\
-0.937 & $1.343\pm0.47$ & 1.325 & 1.282 & $-0.293\pm0.51$ & $-$0.436 & 0.056 \\
-1.404 & $2.034\pm0.47$ & 1.930 & 1.909 & $-0.551\pm0.50$ & $-$0.664 & 0.126 \\
-1.403 & $2.033\pm0.47$ & 1.929 & 1.908 & $-0.551\pm0.50$ & $-$0.664 & 0.126 \\
-1.867 & $2.539\pm0.50$ & 2.493 & 2.522 & $-0.780\pm0.51$ & $-$0.900 & 0.222 \\
-2.327 & $3.014\pm0.53$ & 3.018 & 3.124 & $-1.033\pm0.52$ & $-$1.146 & 0.343 \\
-2.780 & $3.608\pm0.52$ & 3.500 & 3.707 & $-1.357\pm0.53$ & $-$1.399 & 0.485 \\
-3.221 & $4.296\pm0.49$ & 3.939 & 4.267 & $-1.729\pm0.52$ & $-$1.659 & 0.645 \\
-3.642 & $4.775\pm0.47$ & 4.329 & 4.793 & $-2.011\pm0.51$ & $-$1.920 & 0.815 \\
-3.598 & $4.748\pm0.47$ & 4.290 & 4.738 & $-1.991\pm0.51$ & $-$1.892 & 0.797 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Residuals.} With $f=7$ the parallel curve bends over: the model lies 0.45~px below the
-3.64~A point (about $1\sigma$) and 0.15--0.19~px above the data at 0.125 and 0.431~A. With $f=1$ the
-parallel curve is nearly straight and all residuals are below 0.16~px ($\chi^2=0.48$). The
-low-current points lie systematically below both models (the data start more slowly than linearly);
-the effect is a third of $\sigma$ and is not significant with the present uncertainties.
-
-\paragraph{Goodness of fit.} All $\chi^2$ values are well below the number of points (reduced
-$\chi^2\approx0.04$--0.2). The quoted uncertainties are therefore conservative relative to the scatter,
-or the points are correlated (for example through a common baseline subtraction, or if the closely
-spaced low-current points are not independent measurements). The $\Delta\chi^2=1$ intervals should be
-read with this in mind.
-
-\subsection{Interpretation}
-\begin{itemize}
-\item \emph{$k_i$ is set by the slope of the parallel curve.} To leading order
-$\Delta D^\pp/13\simeq2\D_{c,0}=2\alpha_0I_0$ (Section~\ref{sec:leading}), so the parallel data measure
-$\alpha_0$, the SG0 dose per ampere. Converting $\alpha_0$ into $k_i$ uses the calibration, above all
-$f$.
-\item \emph{The factor 7 does not propagate as a factor 7.} With $f=7$ one needs $\D_{c,1}\approx1$,
-where SG1 alone already aligns most of the branch ($\Z_0$ rises from 0.35 to 0.60). The relative effect
-of a given SG0 pre-alignment is then smaller, and a larger SG0 dose is needed: $\alpha_0$ rises from
-0.057 to 0.143~A$^{-1}$, and $k_i$ by a factor 17.5 rather than 7.
-\item \emph{A small retained fraction explains the antiparallel decrease.} Retained-label atoms enter
-SG1 counter-aligned and push strongly in the wrong direction, so 13\% at 3.64~A suffices. This is a
-one-parameter phenomenological description, not a CQD prediction; whether it is physical must come
-from a model of the field-reversal region (transit time $t_f$, adiabaticity, nuclear-angle motion).
-\end{itemize}
-
-\subsection{Results with the measured SG0 field (\texorpdfstring{$f=1$}{f=1})}
-The same two-step procedure with $f=1$ gives $\D_{c,1}=0.0592$, $k_i=(1.52\pm0.09)\times10^{-7}$
-($\chi^2_\pp=0.48$), $\DIR=5.20$ ($L_d=0.364$~m). For the antiparallel set the strict rule gives
-$\chi^2=128$, and the retained-label weight gives $\kappa=0.452\pm0.040$ ($\chi^2=0.80$) or
-$\RLC=0.470\pm0.044$ ($\chi^2=0.98$), i.e.\ $w_{\rm ret}(3.64~\text{A})=0.094$. Fixing $L_d=0.403$~m
-leaves $k_i$ unchanged to four digits. These values agree with the digitized-data analysis
-($1.53\times10^{-7}$, $\RLC=0.466$).
-
-%==========================================================================
-\section{Comparison of fitting strategies}
-\label{sec:strategies}
-
-\begin{table}[h]
-\centering
-\caption{Fitting strategies applied to the 2026-07-06 data. $\chi^2$ is for 15 points per set.}
-\label{tab:strategies}
-\footnotesize\setlength{\tabcolsep}{4pt}
-\begin{tabular}{p{3.5cm}p{2.0cm}p{3.6cm}p{5.2cm}}
-\toprule
-Strategy & Free & $k_i$ ($f=1$ / $f=7$) & Verdict\\
-\midrule
-1. Both sets together (Figure-12 method) & $\D_{c,1}$, $\RLC$ & $1.52\times10^{-7}$ / $2.68\times10^{-6}$ ($\chi^2=1.46$ / 3.63, 30 pts) &
-Works, but the non-CQD term $\RLC$ takes part in the fit that defines $k_i$. Gives the same $k_i$ as
-strategy~2 within 0.5\%.\\[3pt]
-2. Parallel only, then $k_i$ borrowed & $\D_{c,1}$; then $\kappa$ (or $\RLC$) & $1.52\times10^{-7}$ / $2.67\times10^{-6}$ ($\chi^2_\pp=0.48$ / 2.83) &
-\textbf{Recommended.} $k_i$ comes from pure CQD on the data pure CQD can fit; the antiparallel set
-then tests the reversal physics.\\[3pt]
-3a. Antiparallel only, pure CQD & $\D_{c,1}$ & none &
-Fails: the best it can do is $k_i\to0$, i.e.\ no change ($\chi^2\approx58$--60).\\[3pt]
-3b. Antiparallel only, with retained label & $\D_{c,1}$, $\RLC$ & undetermined &
-$\RLC$ compensates any $k_i$; $\chi^2$ stays near 1 (Figure~\ref{fig:strategies}, left).\\[3pt]
-4. $f$ free as well & $\D_{c,1}$, ($\RLC$), $f$ & undetermined in $1.5\times10^{-7}$--$3\times10^{-6}$ &
-Only $\alpha_0$ is measured; $\chi^2$ is flat for $f\lesssim6$ (Section~\ref{sec:fscan}).\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}
-\begin{axis}[width=0.62\textwidth,height=0.4\textwidth,xlabel={$k_i$},ylabel={$\chi^2_\pa$ (15 points)},
-  xmode=log,ymode=log,xmin=5e-9,xmax=1e-5,ymin=0.1,ymax=4000,grid=major,grid style={gray!20},
-  legend pos=north west,legend style={font=\scriptsize,draw=none,fill=white,fill opacity=0.85,text opacity=1},legend cell align=left]
-\addplot[black,thick,densely dotted,mark=*,mark size=1.2pt] table[x=ki,y=chi2_f1_pure,col sep=comma]{plot_strategy3.csv};
-\addlegendentry{$f=1$, pure CQD}
-\addplot[black,thick,mark=*,mark size=1.2pt] table[x=ki,y=chi2_f1_rlc,col sep=comma]{plot_strategy3.csv};
-\addlegendentry{$f=1$, with $\RLC$}
-\addplot[parcol,thick,densely dotted,mark=square*,mark size=1.2pt] table[x=ki,y=chi2_f7_pure,col sep=comma]{plot_strategy3.csv};
-\addlegendentry{$f=7$, pure CQD}
-\addplot[parcol,thick,mark=square*,mark size=1.2pt] table[x=ki,y=chi2_f7_rlc,col sep=comma]{plot_strategy3.csv};
-\addlegendentry{$f=7$, with $\RLC$}
-\end{axis}
-\end{tikzpicture}
-\caption{Strategy 3: antiparallel set alone. Pure CQD never fits ($\chi^2\ge58$). With the retained-label
-coefficient re-optimized at each $k_i$, $\chi^2$ stays near 1 over three decades for $f=7$, and for
-$f=1$ it only bounds $k_i\lesssim1.5\times10^{-6}$.}
-\label{fig:strategies}
-\end{figure}
-
-\paragraph{Why strategy 2 is preferred.} The parallel set is fitted by pure CQD with one parameter, so
-$k_i$ is not influenced by any phenomenological term. Strategies 1 and 2 give the same $k_i$ within
-0.5\%, which shows that the antiparallel data carry no independent information on $k_i$. Separating
-the steps turns the antiparallel set into a clean test: with $k_i$ fixed, pure CQD has no freedom left
-and fails ($\chi^2=109$), and the size of the retained-label fraction becomes a quantity to be
-explained by a model of the field-reversal region.
-
-%==========================================================================
-\section{Dependence on the SG0 scaling \texorpdfstring{$f$}{f}}
-\label{sec:fscan}
-
-\begin{figure}[h]
-\centering
-\begin{tikzpicture}
-\begin{groupplot}[group style={group size=2 by 1,horizontal sep=2cm},width=0.45\textwidth,height=0.37\textwidth,
-  xlabel={SG0 field divisor $f$},grid=major,grid style={gray!20},xmin=0.5,xmax=10.5]
-\nextgroupplot[ylabel={$k_i$},ymode=log,ymin=1e-7,ymax=1e-5]
-\addplot[parcol,thick,mark=*,mark size=1.4pt] table[x=f,y=ki_par,col sep=comma]{plot_fscan.csv};
-\nextgroupplot[ylabel={$\chi^2_\pp$ (15 points)},ymode=log,ymin=0.2,ymax=60]
-\addplot[black,thick,mark=*,mark size=1.4pt] table[x=f,y=chi2_par,col sep=comma]{plot_fscan.csv};
-\addplot[gray,dashed] coordinates{(0.5,23.7)(10.5,23.7)};
-\end{groupplot}
-\end{tikzpicture}
-\caption{Parallel-only pure CQD fits as a function of the SG0 field divisor. Left: $k_i$. Right:
-$\chi^2$; the dashed line is the 95\% limit for 14 degrees of freedom.}
-\label{fig:fscan}
-\end{figure}
-
-The parallel fit is equally good for every $f\lesssim6$ ($\chi^2=0.46$--0.61), while $k_i$ grows from
-$1.5\times10^{-7}$ to $1.8\times10^{-6}$. Beyond $f\approx6.5$ the fit degrades quickly:
-$\chi^2=2.8$ at $f=7$, 11.9 at $f=8$ and 40 at $f=10$; the 95\% limit is crossed near $f\approx8.9$.
-The data alone therefore measure $\alpha_0$, not $f$ and $k_i$ separately, and they cap $k_i$ at about
-$3\times10^{-6}$ for any SG0 calibration. Between $f=6$ and $f=8$, $k_i$ changes from $1.8$ to
-$2.9\times10^{-6}$, so the uncertainty of the factor 7 itself dominates the error on $k_i$.
-
-\paragraph{Origin of the ceiling.} The initial slope of the parallel curve is
-\begin{equation}
-\frac{d\Delta D^\pp}{dI_0}\bigg|_0=\frac{13}{fI_\star}\;
-\underbrace{\D_{c,1}\,\frac{\partial\Z^\pp/\partial\D_{c,0}}{\Z_0}}_{\equiv\,g(\D_{c,1})}.
-\end{equation}
-The capacity $g$ grows with $\D_{c,1}$ only until saturation sets in and peaks at $g\approx0.91$ near
-$\D_{c,1}\approx2$ (Table~\ref{tab:g}). A measured slope therefore implies an upper bound on $f$.
-
-\begin{table}[h]
-\centering
-\caption{Slope capacity $g(\D_{c,1})$ with $\DIR$ from the baseline.}
-\label{tab:g}
-\small\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lcccccccccc}
-\toprule
-$\D_{c,1}$ & 0.05 & 0.1 & 0.2 & 0.4 & 0.6 & 0.8 & 1.0 & 1.5 & 2.0 & 3.0\\
-$\Z_0$ & 0.349 & 0.365 & 0.396 & 0.454 & 0.506 & 0.554 & 0.596 & 0.680 & 0.740 & 0.815\\
-$g$ & 0.094 & 0.179 & 0.322 & 0.532 & 0.672 & 0.765 & 0.826 & 0.896 & 0.910 & 0.897\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Absolute geometry at $f=7$.} Solving $\DIR$ from the baseline gives $L_d=0.198$~m, which
-contradicts both reported distances (0.320 and 0.403~m). Fixing $L_d=0.403$~m instead, the model
-predicts a zero-current separation of 24.4~px rather than 13~px, which would require
-$G_1\approx5.7$~T\,m$^{-1}$ instead of 10.8~T\,m$^{-1}$. The $f=7$ scaling brings $k_i$ close to the
-numerical single-stage value ($2.51\times10^{-6}$) at the cost of moving the discrepancy into the
-mechanical scale.
-
-%==========================================================================
-\section{Main caveats}
-\begin{enumerate}
-\item $f$, $\ell_0^{\rm eff}$ and $\ell_1^{\rm eff}$ are calibration inputs, not measured field integrals;
-$k_i$ depends strongly on $f$ near $f=7$.
-\item The absolute zero-current separation is taken as 13~px; it sets the vertical scale of every model
-curve, since $\Delta D=13\,[\Z/\Z_0-1]$.
-\item A single speed $v_a=600.5$~m\,s$^{-1}$ is used instead of the effusive speed distribution, and the
-model computes branch centroids whereas the data are peak positions.
-\item Reduced $\chi^2$ values of 0.04--0.2 indicate conservative or correlated uncertainties; a
-generalized least-squares fit needs the covariance of the points.
-\item The antiparallel fit depends on a phenomenological retained-label term that is not part of pure
-CQD.
+\paragraph{Approximations of the model.}
+\begin{enumerate}[nosep]
+\item A single beam speed $v_a$ replaces the effusive speed distribution.
+\item The model gives branch centroids, while the data are peak positions.
+\item $\BL_1=B_1\ell_1$ treats SG1 as a top hat of length $\ell_1$.
+\item The SG0 profile shape is current-independent and mirror-symmetric; $\Leff$ includes the
+fitted tail beyond the last magnetometer reading.
+\item The threshold is a sharp cut: the field below $NB_n$ contributes nothing to the dose.
+\item Only the coil part of $B_c(I_0)$ is used.
+\item The retained-label weight $w$ is phenomenological.
 \end{enumerate}
 
 %==========================================================================
-\appendix
-\section{Files}
-All files are in the folder \texttt{fit\_20260706}.
-\begin{description}
-\item[\texttt{spin\_resolved\_sep\_20260706.csv}] \mbox{}\\ The data exported from the JLD2 file.
-Columns: \texttt{I0\_A}, \texttt{dD\_parallel\_px},\\ \texttt{sigma\_parallel\_px},
-\texttt{dD\_antiparallel\_px}, \texttt{sigma\_antiparallel\_px}.
-\item[\texttt{fit\_curves\_f7\_20260706.csv}] \mbox{}\\ Recommended fit, $I_0=0$ to 3.70~A in steps of 0.01~A.
-Columns: \texttt{I0\_A}, \texttt{dD\_parallel\_px}, \texttt{dD\_antiparallel\_px} (linear $w_{\rm ret}$),\\
-\texttt{dD\_antiparallel\_exp\_px}, \texttt{dD\_antiparallel\_pureCQD\_px}, \texttt{Dc0}, \texttt{w\_ret}.
-All values are changes relative to zero current (no 13-px offset).
-\item[\texttt{fit\_curves\_f1\_20260706.csv}] \mbox{}\\ The same for $f=1$.
-\item[\texttt{fit\_params\_f7\_20260706.csv}] \mbox{}\\ Parameters of the recommended fit.
-\item[\texttt{results.json}] All fit results, including strategies 1--4 and the $f$ scan.
-\item[\texttt{cqd\_model.js}, \texttt{run\_fits.js}] \mbox{}\\ Model and fits; \texttt{node run\_fits.js}
-regenerates every number and CSV file (about 20~s). \texttt{make\_table.js} and
-\texttt{build\_report.js} regenerate Table~\ref{tab:points} and this document.
-\end{description}
+\section{Fitting procedure}
+\label{sec:procedure}
+
+\subsection{Objective}
+
+Each data set is fitted by weighted least squares, assuming independent Gaussian errors:
+\begin{equation}
+\chi^2_s=\sum_{j=1}^{N_s}\left(\frac{\Delta D_s(I_{0,j};\boldsymbol\theta)-y_j}{\sigma_j}\right)^2 .
+\label{eq:chi2}
+\end{equation}
+For a good fit $\chi^2_s\approx N_s-k$ with $k$ fitted parameters.
+
+\subsection{Strategy: parallel set first, then \texorpdfstring{$k_i$}{ki} borrowed}
+
+The parallel function \eqref{eq:fitpar} is pure CQD with one parameter, so the parallel set alone
+fixes $\D_{c,1}$, and with it $k_i$. The antiparallel set is then fitted with $\D_{c,1}$ held fixed;
+only the phenomenological weight is free there, so it cannot pull $k_i$.
+
+\paragraph{Step 1: parallel set $\to\D_{c,1}$, $k_i$.}
+\begin{enumerate}[nosep]
+\item For each trial $\D_{c,1}$: solve \eqref{eq:baseline} for $\DIR$; compute $\Z_0$, the doses
+$\D_{c,0}(I_{0,j})$ \eqref{eq:link} and $\Z_{\rm par}$ at every current; evaluate
+\eqref{eq:fitpar} and $\chi^2_\pp(\D_{c,1})$.
+\item Coarse scan of $\chi^2_\pp$ on a grid evenly spaced in $\log\D_{c,1}$, because $\D_{c,1}$ may lie
+anywhere over several decades. A minimum at an end of the grid is flagged.
+\item Refinement by golden-section search in $\log\D_{c,1}$ between the neighbours of the best grid
+point, giving $\hat\D_{c,1}$ and $\chi^2_{\pp,\min}$.
+\item $1\sigma$ interval from the profile rule
+\begin{equation}
+\chi^2_\pp(\D_{c,1}^{\rm lo,hi})=\chi^2_{\pp,\min}+1 ,
+\label{eq:dchi2}
+\end{equation}
+each bound found by bisection on the geometric midpoint within a factor~4 of $\hat\D_{c,1}$
+(reported as undefined if $\chi^2$ does not rise by 1 there).
+\item $k_i$ and its interval follow from \eqref{eq:ki}, which is linear in $\D_{c,1}$.
+\end{enumerate}
+
+\paragraph{Step 2: antiparallel set $\to p$, with $\D_{c,1}=\hat\D_{c,1}$ fixed.}
+\begin{enumerate}[nosep]
+\item Compute $\DIR$, $\Z_0$, $\D_{c,0}(I_{0,j})$, $\Z_{\rm geom}$ and $\Z_{\rm ret}$ once; they do not
+depend on $p$.
+\item Minimize $\chi^2_\pa(p)$ of \eqref{eq:fitanti} by golden-section search on a bounded interval of
+$p\ge0$.
+\item Error from the curvature: near the minimum
+$\chi^2\simeq\chi^2_{\min}+\tfrac12\chi''(p-\hat p)^2$, so $\Delta\chi^2=1$ at
+\begin{equation}
+\sigma_p=\sqrt{2/\chi''},
+\label{eq:curv}
+\end{equation}
+with $\chi''$ from a central second difference. This error is conditional on the fixed $\D_{c,1}$.
+\item For reference, the pure-CQD value $\chi^2_\pa(w=0)$ is also reported.
+\end{enumerate}
+
+\paragraph{Systematics.} The intervals above are statistical. The dominant systematics, the
+center-field slope and the length of the SG0 field, are explored by repeating the whole fit for each
+of the three SG0 field models; $f$ and $N$ are varied by rerunning with other values.
+
+\subsection{Outputs}
+For each SG0 field model: $\hat\D_{c,1}$, $k_i$ with its interval, $\chi^2_\pp/N_\pp$, the solved
+$\DIR$ (to compare with the geometric value), the largest SG0 dose reached, $\hat p\pm\sigma_p$,
+$\chi^2_\pa/N_\pa$ with the fitted weight and with $w=0$, and the model curves $\Delta D_\pp(I_0)$,
+$\Delta D_\pa(I_0)$ on a fine current grid for plotting.
+
+%==========================================================================
+\section{Inverse fit: the SG0 field integral at a given \texorpdfstring{$k_i$}{ki}}
+\label{sec:inverse}
+
+The fit of Section~\ref{sec:procedure} takes $\BL_0(I_0)$ from the magnetometer data and fits
+$k_i$. The inverse fit takes $k_i$ as given and fits $\BL_0$ to the parallel set, the pure-CQD set
+(no retained-label weight). With $k_i$ fixed, \eqref{eq:dose} gives both doses,
+\begin{equation}
+\D_{c,1}=\frac{k_i|\gamma_e|\,\BL_1}{v_a}\ \ \text{(fixed)},\qquad
+\D_{c,0}=\frac{k_i|\gamma_e|\,\BL_0}{v_a}\ \ \text{(fitted through }\BL_0\text{)}.
+\label{eq:inv_doses}
+\end{equation}
+$\DIR$ is solved from \eqref{eq:baseline} at this $\D_{c,1}$, so the parallel model
+\eqref{eq:fitpar} becomes a function of the SG0 dose alone,
+\begin{equation}
+g(\D_{c,0})=\Dsepz\left[\frac{\Z_{\rm par}(\D_{c,0};\D_{c,1},\rho)}{\Z_0}-1\right],
+\label{eq:inv_g}
+\end{equation}
+which increases monotonically with $\D_{c,0}$. Two fits are made.
+
+\paragraph{Point by point.} At each current the SG0 dose that reproduces the measured value is the
+root of $g(\D_{c,0,j})=y_j$, and its $1\sigma$ range the roots at $y_j\mp\sigma_j$; each is
+converted to a field integral with \eqref{eq:inv_doses}, $\BL_{0,j}=\D_{c,0,j}\,v_a/(k_i|\gamma_e|)$.
+A value $y\le0$ gives $\D_{c,0}=0$, since $g(0)=0$. This fit assumes no shape for $\BL_0(I_0)$.
+
+\paragraph{Global scale.} The shape of the magnetometer-data field integral \eqref{eq:BL0}, with the
+chosen $N$ and $f$, is kept and its size fitted with one factor $s$:
+\begin{equation}
+\BL_0(I_0)=s\,\BL_0^{\rm mag}(I_0;N,f),\qquad
+\chi^2(s)=\sum_j\left(\frac{g\big(s\,\D_{c,0}^{\rm mag}(I_{0,j})\big)-y_j}{\sigma_j}\right)^2,
+\label{eq:inv_scale}
+\end{equation}
+with $\D_{c,0}^{\rm mag}=\D_{c,1}\BL_0^{\rm mag}/\BL_1$. The minimization and the $\Delta\chi^2=1$
+interval follow step~1 of Section~\ref{sec:procedure}, in $\log s$. $s=1$ means that the
+magnetometer field reproduces the data at the given $k_i$.
+
+\paragraph{Antiparallel set.} After the global scale, the antiparallel set is fitted as in step~2
+of Section~\ref{sec:procedure}: $\D_{c,1}$ and $\D_{c,0}=\D_{c,1}\,s\,\BL_0^{\rm mag}/\BL_1$ are held
+fixed and only the retained-label weight $p$ of \eqref{eq:wret} is fitted, with its curvature error
+\eqref{eq:curv}, conditional on the fixed doses; pure CQD ($w=0$) is reported for reference.
+
+\paragraph{Reading the result.} The data fix the SG0 dose, so the fitted $\BL_0$ scales as
+$1/k_i$, and $s$ absorbs the divisor $f$: only the shape of $\BL_0^{\rm mag}(I_0)$, through $N$, is
+tested. The implied effective length at each current is $L_j=\BL_{0,j}\,f/|B_c(I_{0,j})|$, to
+compare with \eqref{eq:Lcut}.
+
+%==========================================================================
+\section{Length fit: the SG0 effective length with the measured center field}
+\label{sec:length}
+
+The inverse fit scales the whole field integral. The length fit keeps the center field from the
+magnetometer calibration, $B_c(I_0)=kI_0/f$ \eqref{eq:bc} (coil part only), and fits only the
+length. SG0 is a top hat of length $\ell$, switched on where the field exceeds the threshold:
+\begin{equation}
+\BL_0(I_0;\ell)=|B_c(I_0)|\,\ell\;\Theta\big(|B_c(I_0)|-NB_n\big).
+\label{eq:len_BL0}
+\end{equation}
+$\ell$ replaces the profile length $L(I_0)$ of \eqref{eq:Lcut} by one current-independent number;
+the threshold only switches SG0 on. Since $\BL_0$ is linear in $\ell$, $\ell$ is the scale $s$ of
+\eqref{eq:inv_scale} applied to the field integral of a unit-length top hat. Two fits of the parallel
+set are made.
+
+\paragraph{At a given $k_i$.} $\D_{c,1}$ and $g$ are those of \eqref{eq:inv_doses}--\eqref{eq:inv_g};
+$\ell$ and its $\Delta\chi^2=1$ interval follow as for $s$. The length at each current,
+$\ell_j=\BL_{0,j}/|B_c(I_{0,j})|$, comes from the point-by-point field integral of
+Section~\ref{sec:inverse}; a constant $\ell_j$ supports the top hat.
+
+\paragraph{Jointly with $k_i$.} Both $k_i$ and $\ell$ are free:
+\begin{equation}
+\D_{c,1}=\frac{k_i|\gamma_e|\,\BL_1}{v_a},\qquad
+\D_{c,0}(I_0)=\frac{k_i|\gamma_e|\,|B_c(I_0)|\,\ell}{v_a}\,\Theta\big(|B_c|-NB_n\big),\qquad
+\chi^2_{\rm p}(\D_{c,1})=\min_\ell\chi^2(\D_{c,1},\ell).
+\label{eq:len_joint}
+\end{equation}
+The profile $\chi^2_{\rm p}$ is minimized over $\D_{c,1}$ as in step~1 of Section~\ref{sec:procedure},
+giving $k_i$ by \eqref{eq:ki} with its $\Delta\chi^2=1$ interval; $\ell$ is quoted at the best $k_i$,
+with its interval conditional on that $k_i$.
+
+\paragraph{Antiparallel set.} After each of the two fits, the antiparallel set is fitted with the
+doses of that fit held fixed, $\D_{c,1}$ and $\D_{c,0}$ from \eqref{eq:len_BL0}, and only the
+weight $p$ free, as in Section~\ref{sec:inverse}.
+
+\paragraph{Reading the result.} The separations fix $\D_{c,0}$, i.e.\ the product $k_i\ell$, at each
+current. $k_i$ is separated from $\ell$ only through $\D_{c,1}$, which sets $\DIR$ and the shape of
+the response, so the joint fit constrains $k_i$ weakly and its interval may be open on one side. With
+$N=0$ the length at a given $k_i$ equals the inverse-fit scale times the profile length,
+$\ell=s\Leff$; the two fits differ for $N>0$, where $L(I_0)$ grows with the current and $\ell$ does not.
+
+%==========================================================================
+\section{Numerical implementation}
+\label{sec:numerics}
+
+\paragraph{Quadrature.} All integrals use Gauss--Legendre rules. The $n$ nodes $x_i$ are the roots of
+the Legendre polynomial $P_n$ (Newton iteration from $x_i\approx\cos[\pi(i-\tfrac14)/(n+\tfrac12)]$,
+with $P_n$ from the three-term recurrence and $P_n'=n(zP_n-P_{n-1})/(z^2-1)$), and the weights are
+$w_i=2/[(1-x_i^2)P_n'(x_i)^2]$. On $[a,b]$,
+\begin{equation}
+\int_a^bf(y)\,dy\simeq h\sum_iw_i\,f(m+hx_i),\qquad h=\tfrac{b-a}2,\quad m=\tfrac{a+b}2,
+\label{eq:gl}
+\end{equation}
+exact for polynomials of degree $\le2n-1$. The ensemble integrals over $c$
+\eqref{eq:Zpar}--\eqref{eq:Zret} use an outer rule and the dose integral over $\lambda$ \eqref{eq:zex}
+an inner rule; the cost per response is the product of their sizes. Both integrands are smooth:
+$\tanh(\operatorname{artanh}c+\lambda)$ is rational in $c$ with no pole in $[-1,1]$.
+
+\paragraph{Kinks.} $L_\pm$ in \eqref{eq:Lpm} switch branch at $c=-\T_+(c)$ and $c=-\T_-(c)$, i.e.\ at
+$c=\mp\tanh(\D_{c,0}/2)$. $\Z_{\rm geom}$ is integrated in three pieces split there, so that each piece
+is smooth.
+
+\paragraph{Baseline equation.} The left side of \eqref{eq:baseline} minus $\Dsepz$ increases
+monotonically with $\DIR$, so its root is unique and is found by bisection on a fixed bracket; the
+sign of the function at the midpoint decides which half to keep. With the geometric choice no
+equation is solved.
+
+\paragraph{Minimization.} One-dimensional minimizations use golden-section search: two interior points at
+the golden ratio $r=(\sqrt5-1)/2$; at each step the half that cannot contain the minimum is dropped,
+and since $r^2=1-r$ one point is reused, so each step costs one evaluation and shrinks the bracket by
+$r$. It assumes a single minimum in the bracket, which the coarse scan of step~1 provides.
+
+\paragraph{Thresholded length.} The integral of \eqref{eq:Lcut} is computed by Simpson's rule for
+$u_c\le2$. For $u_c>2$ it is $\Leff$ minus the tail,
+\begin{equation}
+\int_{u_c}^{\infty}\frac{du}{1+u^n}=\sum_{k\ge0}\frac{(-1)^k\,u_c^{\,1-(k+1)n}}{(k+1)n-1},
+\label{eq:tail}
+\end{equation}
+an alternating series whose terms shrink at least by $2^{-n}$.
+
+\paragraph{Inversion.} The roots of $g(\D_{c,0})=y$ in Section~\ref{sec:inverse} are found by
+bisection on a fixed bracket, using the monotonicity of $g$; a value beyond the saturation of $g$
+has no root and is reported as undefined.
+
+\paragraph{Profile minimization.} In the joint length fit each evaluation of $\chi^2_{\rm p}$
+solves $\DIR$ once and minimizes over $\ell$ (log scan and golden section). The $\Delta\chi^2=1$
+bounds of $\D_{c,1}$ are searched within a factor 20 of the best value; an unbracketed side is
+reported as undefined.
+
+\paragraph{Clamping.} The rapidity $\operatorname{artanh}c$ is evaluated at $c$ clamped just inside
+$(-1,1)$.
+
+%==========================================================================
+\section{Correspondence with the Julia script}
+\label{sec:code}
+
+Chapters 3--5 of \code{SG0\_field\_profile\_analysis.jl} implement this note. Chapter 3 (Section 9)
+follows the order: 9.1 parameters, 9.2 numerical tools, 9.3 model, 9.4 fit, 9.5 SG0 field integral,
+9.6 fits and summary, 9.7 figure. Chapter 4 (Section 10) is the inverse fit of
+Section~\ref{sec:inverse}: 10.1 model at fixed $k_i$, 10.2 point-by-point field integral,
+10.3 global scale, 10.3b antiparallel weight, 10.4 fits and summary, 10.5 figure. Chapter 5 (Section 11) is the length fit of
+Section~\ref{sec:length}: 11.1 model, 11.2 length at the given $k_i$, 11.3 joint fit, 11.4 summary,
+11.5 figure.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{>{\raggedright}p{3.6cm}>{\raggedright}p{3.4cm}>{\raggedright\arraybackslash}p{7.4cm}}
+\caption{Equations of this note and their implementation.}
+\label{tab:code}\\
+\toprule
+Equation & Script & Role\\
+\midrule
+\endfirsthead
+\toprule
+Equation & Script & Role\\
+\midrule
+\endhead
+\eqref{eq:dose}, \eqref{eq:ki} & \code{ki\_from\_dose} (9.1) & $k_i$ from the SG1 dose\\
+\eqref{eq:zfull}, \eqref{eq:Dsep} & \code{CQD} (9.1) & $v_a$, $T_1$, $\BL_1$, $K_z$, $\Kpix$, $\Dsepz$\\
+\eqref{eq:gl} & \code{gauss\_legendre}, \code{integ} (9.2) & quadrature; rules \code{GL48} (outer), \code{GL24} (inner)\\
+\eqref{eq:chi2} & \code{chi2} (9.2) & weighted $\chi^2$\\
+--- & \code{golden} (9.2) & golden-section minimization\\
+\eqref{eq:transfer} & \code{transfer} (9.3) & transfer map $\T_q(c;\D)$\\
+\eqref{eq:zex} & \code{z\_ex} (9.3) & single-atom response $\tilde z$\\
+\eqref{eq:Zpar} & \code{Z\_par} (9.3) & parallel ensemble response\\
+\eqref{eq:Zgeom}, \eqref{eq:Lpm} & \code{Z\_geom} (9.3) & antiparallel, mirror-and-rebranch\\
+\eqref{eq:Zret} & \code{Z\_ret} (9.3) & antiparallel, retained label\\
+\eqref{eq:baseline} & \code{solve\_DIR} (9.3) & $\DIR$ from the baseline, or $\DIR_{\rm geom}$ (\code{DIR\_MODE})\\
+\eqref{eq:baseline} & \code{baseline\_px} (9.3) & model zero-current separation at a given $\D_{c,1}$\\
+\eqref{eq:link}, \eqref{eq:fitaux} & \code{cqd\_responses} (9.3) & doses and all responses for one $\D_{c,1}$\\
+\eqref{eq:dD}, \eqref{eq:fitpar} & \code{dD\_par} (9.3) & parallel model curve\\
+\eqref{eq:mix}, \eqref{eq:fitanti} & \code{dD\_anti} (9.3) & antiparallel model curve\\
+\eqref{eq:wret} & \code{w\_ret} (9.3) & retained-label weight\\
+\eqref{eq:chi2}--\eqref{eq:curv} & \code{fit\_cqd} (9.4) & two-step fit, Section~\ref{sec:procedure}\\
+\eqref{eq:profile} & \code{h0} (9.5) & normalized SG0 profile\\
+\eqref{eq:leff} & \code{leff\_mm} (9.5) & effective SG0 length, full profile\\
+\eqref{eq:Lcut}, \eqref{eq:tail} & \code{lcut\_mm} (9.5) & effective SG0 length above the threshold\\
+\eqref{eq:bc}, \eqref{eq:BL0} & \code{Bc\_lin}, \code{Bc\_}$\beta$\code{0}, \code{BL0\_lin}, \code{BL0\_}$\beta$\code{0}, \code{BL0\_}$\beta$\code{0\_tophat} (9.5) & center field after $f$ and SG0 field integral per model; \code{FIELD\_MODELS}\\
+\eqref{eq:inv_doses} & \code{dose\_from\_ki} (10.1) & dose of a stage at the given $k_i$\\
+\eqref{eq:BL0} & \code{BL0\_mag} (10.1) & magnetometer-data field integral with $N$, $f$ as arguments\\
+\eqref{eq:inv_g} & \code{dDpar\_of\_Dc0} (10.1) & parallel model as a function of $\D_{c,0}$\\
+--- & \code{invert\_Dc0} (10.1) & root of $g(\D_{c,0})=y$\\
+point by point & \code{BL0\_points} (10.2) & $\D_{c,0}$ and $\BL_0$ per current, with $1\sigma$ ranges\\
+\eqref{eq:inv_scale} & \code{fit\_BL0\_scale} (10.3) & global scale $s$ and its interval\\
+\eqref{eq:wret}, \eqref{eq:curv} & \code{fit\_anti\_weight}, \code{dDanti\_curve} (10.3b) & antiparallel weight at fixed doses; model curve\\
+\eqref{eq:bc} & \code{Bc\_mag} (11.1) & magnetometer center field after $f$\\
+\eqref{eq:len_BL0} & \code{BL0\_per\_mm} (11.1) & field integral of a 1~mm top hat above the threshold\\
+\eqref{eq:len_BL0} & \code{fit\_BL0\_scale} (11.2) & $\ell$ at the given $k_i$ and its interval\\
+\eqref{eq:len_joint} & \code{best\_length} (11.3) & $\min_\ell\chi^2$ at a fixed $\D_{c,1}$\\
+\eqref{eq:len_joint} & \code{fit\_ki\_length} (11.3) & joint fit of $k_i$ and $\ell$\\
+\bottomrule
+\end{longtable}
+\end{center}
 
 \end{document}
