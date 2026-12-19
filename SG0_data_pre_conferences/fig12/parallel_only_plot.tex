@@ -1,0 +1,23 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\definecolor{c1}{HTML}{2A78D6}\definecolor{c2}{HTML}{EB6834}\definecolor{c3}{HTML}{1BAF7A}\definecolor{dat}{HTML}{A32D2D}
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[width=14cm,height=9cm,xlabel={SG0 current $I_0$ (A)},ylabel={Absolute beam separation (px)},
+  xmin=0,xmax=3.75,ymin=12.6,ymax=18.6,grid=major,grid style={gray!20},
+  title={Parallel set only, pure CQD (one parameter)},
+  legend pos=north west,legend style={font=\small,draw=none,fill=white,fill opacity=0.85,text opacity=1},legend cell align=left]
+\addplot[c1,very thick] table[x=I0_A,y=D_f1_px,col sep=comma]{fit_parallel_only.csv};
+\addlegendentry{$f=1$: $k_i=1.53\times10^{-7}$, $\chi^2=0.17$}
+\addplot[c2,very thick,dashed] table[x=I0_A,y=D_f7_DIRbaseline_px,col sep=comma]{fit_parallel_only.csv};
+\addlegendentry{$f=7$, DIR from baseline: $k_i=2.70\times10^{-6}$, $\chi^2=1.63$}
+\addplot[c3,very thick,densely dotted] table[x=I0_A,y=D_f7_Ld0403_px,col sep=comma]{fit_parallel_only.csv};
+\addlegendentry{$f=7$, $L_d=0.403$ m: $k_i=2.63\times10^{-6}$, $\chi^2=2.47$}
+\addplot[only marks,mark=diamond*,mark size=3.5pt,dat,error bars/.cd,y dir=both,y explicit]
+  table[x=I0_A,y=D_parallel_px,y error=sigma_px,col sep=comma]{digitized_data.csv};
+\addlegendentry{parallel data ($\pm0.5$ px)}
+\addplot[gray,dashed,forget plot] coordinates{(0,13)(3.75,13)};
+\end{axis}
+\end{tikzpicture}
+\end{document}

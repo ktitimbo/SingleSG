@@ -1,0 +1,32 @@
+% SG0 field threshold scan, SG0 field from magnetometer measurements (needs \usepackage{booktabs,siunitx})
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{SG0 field threshold scan, with the SG0 field from the magnetometer measurements: $BL_0(I)$ integrates $|B_0(y,I)|/f$
+only where it exceeds $N\,B_n$, with $B_n = \SI{12.4}{\micro\tesla}$, $f = 1$,
+$BL_1 = \SI{1.8015e-3}{T\,m}$, and $D_{c0} = D_{c1}\,BL_0/BL_1$. The $k_i$ interval is $\Delta\chi^2 = 1$
+on the 15 parallel points. SG0 is off below $I \approx N \times \SI{0.287}{mA}$.
+$N = 5000$ is rejected; $N = 10000$ is a failed fit.}
+\label{tab:threshold-scan-magnetometer}
+\begin{tabular}{rlllrrlrrlrr}
+\toprule
+ & & & & & & \multicolumn{3}{c}{$I = \SI{0.2}{A}$} & \multicolumn{3}{c}{$I = \SI{3.642}{A}$} \\
+\cmidrule(lr){7-9}\cmidrule(lr){10-12}
+$N$ & $N B_n$ & $k_i$ ($\Delta\chi^2 = 1$) & $D_{c1}$ & $\chi^2_\mathrm{par}$ & DIR
+ & $BL_0$ (T\,m) & $L$ (mm) & $D_{c0}$ & $BL_0$ (T\,m) & $L$ (mm) & $D_{c0}$ \\
+\midrule
+0     & 0                     & $5.420\times10^{-8}$ (5.139--5.704) & 0.02863 & 0.48  & 6.016 & $6.907\times10^{-4}$ & 80.02 & 0.01098 & $1.2577\times10^{-2}$ & 80.02 & 0.19990 \\
+1     & \SI{12.4}{\micro T}   & $5.428\times10^{-8}$ (5.147--5.712) & 0.02867 & 0.48  & 6.016 & $6.856\times10^{-4}$ & 79.43 & 0.01091 & $1.2563\times10^{-2}$ & 79.93 & 0.19996 \\
+2     & \SI{24.8}{\micro T}   & $5.433\times10^{-8}$ (5.151--5.717) & 0.02870 & 0.48  & 6.016 & $6.828\times10^{-4}$ & 79.11 & 0.01088 & $1.2555\times10^{-2}$ & 79.88 & 0.19999 \\
+5     & \SI{62}{\micro T}     & $5.442\times10^{-8}$ (5.160--5.727) & 0.02875 & 0.48  & 6.016 & $6.767\times10^{-4}$ & 78.39 & 0.01080 & $1.2537\times10^{-2}$ & 79.76 & 0.20006 \\
+10    & \SI{0.124}{mT}        & $5.454\times10^{-8}$ (5.172--5.740) & 0.02881 & 0.48  & 6.015 & $6.689\times10^{-4}$ & 77.50 & 0.01070 & $1.2514\times10^{-2}$ & 79.62 & 0.20015 \\
+50    & \SI{0.62}{mT}         & $5.515\times10^{-8}$ (5.229--5.804) & 0.02914 & 0.47  & 6.013 & $6.295\times10^{-4}$ & 72.93 & 0.01018 & $1.2403\times10^{-2}$ & 78.91 & 0.20059 \\
+100   & \SI{1.24}{mT}         & $5.569\times10^{-8}$ (5.280--5.861) & 0.02942 & 0.48  & 6.012 & $5.940\times10^{-4}$ & 68.82 & 0.00970 & $1.2306\times10^{-2}$ & 78.30 & 0.20097 \\
+500   & \SI{6.2}{mT}          & $5.858\times10^{-8}$ (5.553--6.165) & 0.03094 & 0.66  & 6.002 & $3.544\times10^{-4}$ & 41.06 & 0.00609 & $1.1821\times10^{-2}$ & 75.21 & 0.20305 \\
+1000  & \SI{12.4}{mT}         & $6.139\times10^{-8}$ (5.818--6.462) & 0.03243 & 1.14  & 5.993 & 0 & 0 & 0 & $1.1394\times10^{-2}$ & 72.49 & 0.20508 \\
+5000  & \SI{62}{mT}           & $8.124\times10^{-8}$ (7.666--8.587) & 0.04291 & 48.8  & 5.930 & 0 & 0 & 0 & $8.970\times10^{-3}$  & 57.07 & 0.21369 \\
+10000 & \SI{124}{mT}          & $3.72\times10^{-6}$ (failed)        & 1.964   & 151.8 & 2.525 & 0 & 0 & 0 & $5.756\times10^{-3}$  & 36.62 & 6.276 \\
+\bottomrule
+\end{tabular}
+\end{table}
