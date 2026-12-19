@@ -33,6 +33,13 @@
 # layout/field names as `blur_conv_*.jld2` ("convolution" key, field
 # `blurrGwidth_um`), so SG2026Q2_experiment_summary.jl can read it unchanged.
 #
+# The fit is repeated for every background degree in P_DEGREES; each output
+# file name carries its date and/or degree label (_P02 … _P10):
+#   sigma_b_fit_<date>_Pnn.png    per-date fits, one column per repeat
+#   sigma_b_summary_Pnn.png/.csv  σ_b per date for degree nn
+#   blur_sigma_b_Pnn.jld2         results for degree nn
+#   sigma_b_degree_scan_P02-P10.png/.csv  mean σ_b per date vs degree, and ΔBIC
+#
 # ------------------------------------------------------------------------------
 # ALGORITHM (variable projection + Fourier-space convolution)
 # ------------------------------------------------------------------------------
@@ -160,7 +167,9 @@ end
 # ==============================================================================
 const WANTED_ZBINNING  = 2
 const WANTED_SMOOTH    = 0.01      # only selects the JLD2 key; the RAW profile is fitted
-const P_DEGREE         = 8         # polynomial background degree (BIC-preferred; odd degrees add nothing)
+const P_DEGREES        = 2:10      # polynomial background degrees scanned; every one is fitted and saved
+                                    # (odd degrees add nothing: the problem is symmetric about z = 0)
+const P_DEGREE_REF     = 8         # reference degree (BIC-preferred), highlighted in the cross-degree summary
 const ZERO_CURRENT_TOL = 0.0003    # [A] repeats with |I| − I_min ≤ tol are "zero current"
 const THEORY_DZ_MM     = 0.002     # fine theory grid spacing [mm] (pixel = 6.5 µm × nz)
 const THEORY_MARGIN_MM = 1.0       # theory grid extends this far beyond the data window
@@ -310,7 +319,7 @@ end
 One-shot fit of y = A·(F⊗G_σb)(z − z0) + P_n(z). See header (steps 4–5).
 """
 function fit_sigma_b(m::BlurModel, z::Vector{Float64}, y::Vector{Float64}, err::Vector{Float64};
-                     n::Integer = P_DEGREE)
+                     n::Integer)
     B = poly_basis(z, n)
     # Fitting weights. :uniform (default) — ordinary least squares, like stage 1
     # of the old script; :errors — 1/F1_err. F1_err is always used to report
@@ -363,6 +372,9 @@ function fit_sigma_b(m::BlurModel, z::Vector{Float64}, y::Vector{Float64}, err::
         chi2_red        = χ²r,          # vs F1_err
         chi2_obj        = χ²,           # objective actually minimised
         dof             = dof,
+        rss             = sum(abs2, resid),   # unweighted residual sum of squares (for BIC)
+        npar            = size(J, 2),
+        npts            = length(y),
         converged       = Optim.converged(res),
         at_scan_edge    = σ̂ ≤ σscan[2] || σ̂ ≥ σscan[end-1],
         model           = Â .* g .+ B * β[2:end],
@@ -373,6 +385,7 @@ function fit_sigma_b(m::BlurModel, z::Vector{Float64}, y::Vector{Float64}, err::
     )
 end
 
+
 # ==============================================================================
 # FIGURES (CairoMakie)
 # ==============================================================================
@@ -381,17 +394,20 @@ const C_MODEL = :crimson
 const C_BG    = :royalblue
 const ZOOM_MM = 1.6          # half-width of the zoomed panels [mm]
 
+"Output label for degree P, used in every file name: P02 … P10."
+plabel(P) = @sprintf("P%02d", P)
+
 """
-    plot_date(dir, d, sel, zfit, reps)
+    plot_date(dir, P, d, sel, zfit, reps)
 
 One column per zero-current repeat:
   row 1 — data, A·(F⊗G_σb)+P_n and the background P_n (zoom)
   row 2 — data − background vs the convolution A·(F⊗G_σb) alone
   row 3 — residual in % of the peak signal
   row 4 — Δχ² profile along σ (z0 fixed at its best value)
-Saved as `sigma_b_fit_<dir>.<FIG_EXT>`.
+Saved as `sigma_b_fit_<dir>_<Pnn>.<FIG_EXT>`.
 """
-function plot_date(dir, d, sel, zfit, reps)
+function plot_date(dir, P, d, sel, zfit, reps)
     n   = length(reps)
     fig = Figure(size = (430n + 80, 1150))
     for (j, r) in enumerate(reps)
@@ -402,8 +418,8 @@ function plot_date(dir, d, sel, zfit, reps)
         ttl = L"\textrm{row}\ %$(r.row):\ \sigma_b = %$(round(r.sigma_b_um; digits=1)) \pm %$(round(r.sigma_b_err_um; digits=1))\ \mu\textrm{m},\ z_0 = %$(round(r.z0_um; digits=1))\ \mu\textrm{m}"
         a1 = Axis(fig[1, j]; title = ttl, ylabel = first_col ? "intensity (a.u.)" : "", xticklabelsvisible = false)
         scatter!(a1, zfit, y; markersize = 4, color = :white, strokecolor = C_DATA, strokewidth = 0.7, label = "data")
-        lines!(a1, zfit, r.model; color = C_MODEL, linewidth = 1.8, label = L"A\,(F\otimes G_{\sigma_b}) + P_{%$(P_DEGREE)}")
-        lines!(a1, zfit, r.background; color = C_BG, linewidth = 1.4, linestyle = :dash, label = L"P_{%$(P_DEGREE)}(z)")
+        lines!(a1, zfit, r.model; color = C_MODEL, linewidth = 1.8, label = L"A\,(F\otimes G_{\sigma_b}) + P_{%$(P)}")
+        lines!(a1, zfit, r.background; color = C_BG, linewidth = 1.4, linestyle = :dash, label = L"P_{%$(P)}(z)")
         xlims!(a1, -ZOOM_MM, ZOOM_MM)
         first_col && axislegend(a1; position = :rt)
 
@@ -428,47 +444,98 @@ function plot_date(dir, d, sel, zfit, reps)
     end
     rowsize!(fig.layout, 1, Relative(0.32)); rowsize!(fig.layout, 2, Relative(0.27))
     rowsize!(fig.layout, 3, Relative(0.18))
-    Label(fig[0, :], "$dir — zero-current repeats, single Gaussian blur  (nz = $(WANTED_ZBINNING), P$(P_DEGREE), " *
+    Label(fig[0, :], "$dir — zero-current repeats, single Gaussian blur  (nz = $(WANTED_ZBINNING), P$(P), " *
           "z0 $(FIT_SHIFT ? "fitted" : "fixed at fw midpoint"))"; fontsize = 17)
-    savefig_makie(fig, "sigma_b_fit_$(dir)")
+    savefig_makie(fig, "sigma_b_fit_$(dir)_$(plabel(P))")
     return fig
 end
 
 """
-    plot_summary(results_dict, per_repeat)
+    plot_summary(P, res, reps_by_dir)
 
-σ_b per date: every repeat (small markers) and the date mean ± std of repeats
-(fit error when there is a single repeat), with the all-date mean.
+σ_b per date for degree P: every repeat (small grey dots) and the date mean ± std of
+repeats (fit error when there is a single repeat), with the all-date mean.
+Saved as `sigma_b_summary_<Pnn>.<FIG_EXT>`.
 """
-function plot_summary(results_dict, per_repeat)
-    dirs = collect(keys(results_dict)); x = 1:length(dirs)
-    μ    = [results_dict[k].sigma_b_um for k in dirs]
-    err  = [isnan(results_dict[k].blurrGwidth_um_std) ? results_dict[k].sigma_b_fit_err_um :
-            results_dict[k].blurrGwidth_um_std for k in dirs]
+function plot_summary(P, res, reps_by_dir)
+    dirs = collect(keys(res)); x = 1:length(dirs)
+    μ    = [res[k].sigma_b_um for k in dirs]
+    err  = [isnan(res[k].blurrGwidth_um_std) ? res[k].sigma_b_fit_err_um : res[k].blurrGwidth_um_std for k in dirs]
     fig = Figure(size = (1000, 480))
     z0txt = FIT_SHIFT ? "fitted" : "fixed"
     ax  = Axis(fig[1, 1]; ylabel = L"\sigma_b\ (\mu\mathrm{m})", xticks = (x, string.(dirs)), xticklabelrotation = π / 4,
-               title = L"\sigma_b\ \textrm{per date}\ \ (n_z = %$(WANTED_ZBINNING),\ P_{%$(P_DEGREE)},\ z_0\ \textrm{%$(z0txt)},\ \textrm{weighting = %$(WEIGHTING)})",
+               title = L"\sigma_b\ \textrm{per date}\ \ (n_z = %$(WANTED_ZBINNING),\ P_{%$(P)},\ z_0\ \textrm{%$(z0txt)},\ \textrm{weighting = %$(WEIGHTING)})",
                xminorticksvisible = false)
     for (k, dir) in enumerate(dirs)
-        s = [r.sigma_b_um for r in per_repeat[dir]]
+        s = [r.sigma_b_um for r in reps_by_dir[dir]]
         scatter!(ax, fill(k, length(s)) .+ range(-0.12, 0.12; length = length(s)), s;
-                 markersize = 5, color = (:gray50, 0.7), label = k == 1 ? "individual repeats" : nothing)
+                 markersize = 5, color = (:gray40, 0.9), label = k == 1 ? "individual repeats" : nothing)
     end
-    errorbars!(ax, x, μ, err; whiskerwidth = 8, color = :black, linewidth = 1.2)
-    scatter!(ax, x, μ; markersize = 11, color = C_BG, strokecolor = :black, strokewidth = 1, label = "mean ± std of repeats")
+    errorbars!(ax, x, μ, err; whiskerwidth = 8, color = C_BG, linewidth = 1.2)
+    # open marker: solid outline, light translucent fill of the same colour, so the repeats show through
+    scatter!(ax, x, μ; markersize = 13, color = (C_BG, 0.2), strokecolor = C_BG, strokewidth = 1.6,
+             label = "mean ± std of repeats")
     hlines!(ax, mean(μ); color = C_MODEL, linestyle = :dash, linewidth = 1.4,
             label = @sprintf("all dates: %.1f ± %.1f µm", mean(μ), length(μ) > 1 ? std(μ) / sqrt(length(μ)) : NaN))
     axislegend(ax; position = :rt)
-    savefig_makie(fig, "sigma_b_summary")
+    savefig_makie(fig, "sigma_b_summary_$(plabel(P))")
     return fig
 end
 
+"""
+    plot_degree_scan(results, per_repeat)
+
+Cross-degree summary:
+  (a) mean σ_b per date vs polynomial degree (one line per date)
+  (b) all-date mean σ_b ± between-date SEM vs degree
+  (c) ΔBIC vs degree, summed over the zero-current repeats of each date, relative
+      to that date's best degree — why a given degree is preferred
+Saved as `sigma_b_degree_scan_P<min>-P<max>.<FIG_EXT>`.
+"""
+function plot_degree_scan(results, per_repeat)
+    Ps    = collect(keys(results)); dirs = collect(keys(results[first(Ps)]))
+    cols  = Makie.wong_colors()
+    style(k) = (color = cols[mod1(k, length(cols))], linestyle = k > length(cols) ? :dash : :solid)
+    fig = Figure(size = (1000, 1150))
+    a1 = Axis(fig[1, 1]; ylabel = L"\textrm{mean}\ \sigma_b\ (\mu\mathrm{m})", xticks = Ps, xticklabelsvisible = false,
+              title = "σ_b per date vs background polynomial degree  (nz = $(WANTED_ZBINNING), z0 $(FIT_SHIFT ? "fitted" : "fixed"))",
+              xminorticksvisible = false)
+    for (k, dir) in enumerate(dirs)
+        s = [results[P][dir].sigma_b_um for P in Ps]
+        scatterlines!(a1, Ps, s; markersize = 7, linewidth = 1.3, style(k)..., label = dir)
+    end
+    vlines!(a1, P_DEGREE_REF; color = :gray50, linestyle = :dot, linewidth = 1.2)
+    Legend(fig[1, 2], a1; nbanks = 1, labelsize = 11)
+
+    a2 = Axis(fig[2, 1]; ylabel = L"\textrm{mean over dates}\ \sigma_b\ (\mu\mathrm{m})", xticks = Ps,
+              xticklabelsvisible = false, xminorticksvisible = false)
+    m  = [mean(results[P][d].sigma_b_um for d in dirs) for P in Ps]
+    se = [std([results[P][d].sigma_b_um for d in dirs]) / sqrt(length(dirs)) for P in Ps]
+    errorbars!(a2, Ps, m, se; whiskerwidth = 8, color = C_BG, linewidth = 1.2)
+    scatterlines!(a2, Ps, m; markersize = 11, color = C_BG, markercolor = (C_BG, 0.2), strokecolor = C_BG, strokewidth = 1.6)
+    vlines!(a2, P_DEGREE_REF; color = :gray50, linestyle = :dot, linewidth = 1.2)
+
+    a3 = Axis(fig[3, 1]; xlabel = "polynomial degree n", ylabel = L"\Delta\mathrm{BIC}\ \textrm{(per date, vs its best)}",
+              xticks = Ps, xminorticksvisible = false, yscale = Makie.pseudolog10)
+    for (k, dir) in enumerate(dirs)
+        b = [sum(bic(r) for r in per_repeat[P][dir]) for P in Ps]
+        scatterlines!(a3, Ps, b .- minimum(b); markersize = 7, linewidth = 1.3, style(k)...)
+    end
+    vlines!(a3, P_DEGREE_REF; color = :gray50, linestyle = :dot, linewidth = 1.2)
+    linkxaxes!(a1, a2, a3)
+    rowsize!(fig.layout, 1, Relative(0.42))
+    savefig_makie(fig, "sigma_b_degree_scan_$(plabel(first(Ps)))-$(plabel(last(Ps)))")
+    return fig
+end
+
+"BIC of one fit from its unweighted RSS: N·ln(RSS/N) + k·ln N."
+bic(r) = r.npts * log(r.rss / r.npts) + r.npar * log(r.npts)
+
 # ==============================================================================
-# MAIN LOOP
+# MAIN LOOP — data, window and theory once per date, then every degree
 # ==============================================================================
-results_dict = OrderedDict{Any, NamedTuple}()   # same layout as blur_conv_*.jld2
-per_repeat   = OrderedDict{String, Vector{NamedTuple}}()
+results    = OrderedDict(P => OrderedDict{Any, NamedTuple}() for P in P_DEGREES)          # P → date → summary
+per_repeat = OrderedDict(P => OrderedDict{String, Vector{NamedTuple}}() for P in P_DEGREES) # P → date → repeats
 
 for dir in DIR_LIST
     @info "\e[1;94mDATASET\e[0m \e[1;93m$dir\e[0m"
@@ -505,106 +572,151 @@ for dir in DIR_LIST
     pix_mm = 1e3 * CAM_PIXELSIZE * WANTED_ZBINNING
     m      = BlurModel(z_fine, F, zfit; pixel_mm = INCLUDE_PIXEL_BOX ? pix_mm : nothing)
 
-    reps = NamedTuple[]
-    for i in idxs
-        y   = collect(Float64, d[:F1_profile][i, sel])
+    # data of the zero-current repeats
+    ys   = [collect(Float64, d[:F1_profile][i, sel]) for i in idxs]
+    errs = map(idxs) do i
         err = collect(Float64, d[:F1_err][i, sel])
         bad = .!(isfinite.(err) .& (err .> 0))
         any(bad) && (err[bad] .= median(err[.!bad]))           # guard against zero/NaN errors
-        r = fit_sigma_b(m, zfit, y, err)
-        push!(reps, merge((row = i, current_A = Ic[i]), r))
-        @printf("  row %3d  I=%+.5f A  σ_b = %7.2f ± %5.2f µm  z0 = %+6.2f µm  χ²_red = %.3f%s\n",
-                i, Ic[i], r.sigma_b_um, r.sigma_b_err_um, r.z0_um, r.chi2_red,
-                r.at_scan_edge ? "  ⚠ σ_b at scan edge" : "")
+        err
     end
-    per_repeat[dir] = reps
 
-    # ── per-date summary ──────────────────────────────────────────────────────
-    s    = [r.sigma_b_um for r in reps]
-    δs   = [r.sigma_b_err_um for r in reps]
-    nrep = length(s)
-    wts  = 1 ./ δs .^ 2
-    s_w  = sum(wts .* s) / sum(wts)
-    δs_w = sqrt(1 / sum(wts))
-    s_std = nrep > 1 ? std(s) : NaN
-    s_sem = nrep > 1 ? s_std / sqrt(nrep) : NaN
+    for P in P_DEGREES
+        reps = NamedTuple[]
+        for (k, i) in enumerate(idxs)
+            r = fit_sigma_b(m, zfit, ys[k], errs[k]; n = P)
+            push!(reps, merge((row = i, current_A = Ic[i]), r))
+            @printf("  %s  row %3d  I=%+.5f A  σ_b = %7.2f ± %5.2f µm  z0 = %+6.2f µm  χ²_red = %.3f%s\n",
+                    plabel(P), i, Ic[i], r.sigma_b_um, r.sigma_b_err_um, r.z0_um, r.chi2_red,
+                    r.at_scan_edge ? "  ⚠ σ_b at scan edge" : "")
+        end
+        per_repeat[P][dir] = reps
 
-    # peak of the blurred theory (no background) on the fine grid, mean over repeats
-    zmax = mean(begin
-        gfine = irfft(m.Fhat .* m.T0 .* exp.(-2π^2 * (1e-3 * r.sigma_b_um)^2 .* m.k .^ 2) .*
-                      cis.(-2π .* m.k .* 1e-3 * r.z0_um), m.nfft)[1:m.n]
-        z_fine[argmax(gfine)]
-    end for r in reps)
+        # ── per-date summary ──────────────────────────────────────────────────
+        s    = [r.sigma_b_um for r in reps]
+        δs   = [r.sigma_b_err_um for r in reps]
+        nrep = length(s)
+        wts  = 1 ./ δs .^ 2
+        s_std = nrep > 1 ? std(s) : NaN
 
-    results_dict[dir] = (
-        current_A          = I0,
-        blurrGwidth_um     = mean(s),        # field read by SG2026Q2_experiment_summary.jl
-        blurrGwidth_um_std = s_std,
-        blurrGwidth_um_sem = s_sem,
-        sigma_b_um         = mean(s),
-        sigma_b_w_um       = s_w,            # inverse-variance weighted mean
-        sigma_b_w_err_um   = δs_w,
-        sigma_b_fit_err_um = mean(δs),       # typical single-fit (statistical) error
-        z0_um              = mean(r.z0_um for r in reps),
-        chi2_red           = mean(r.chi2_red for r in reps),
-        zmax_mm            = zmax,
-        n_repeats          = nrep,
-    )
+        # peak of the blurred theory (no background) on the fine grid, mean over repeats
+        zmax = mean(begin
+            gfine = irfft(m.Fhat .* m.T0 .* exp.(-2π^2 * (1e-3 * r.sigma_b_um)^2 .* m.k .^ 2) .*
+                          cis.(-2π .* m.k .* 1e-3 * r.z0_um), m.nfft)[1:m.n]
+            z_fine[argmax(gfine)]
+        end for r in reps)
 
-    results_dict[dir] = merge(results_dict[dir], (centre_mm = C00,))   # absolute camera position of z = 0
+        results[P][dir] = (
+            current_A          = I0,
+            blurrGwidth_um     = mean(s),        # field read by SG2026Q2_experiment_summary.jl
+            blurrGwidth_um_std = s_std,
+            blurrGwidth_um_sem = nrep > 1 ? s_std / sqrt(nrep) : NaN,
+            sigma_b_um         = mean(s),
+            sigma_b_w_um       = sum(wts .* s) / sum(wts),   # inverse-variance weighted mean
+            sigma_b_w_err_um   = sqrt(1 / sum(wts)),
+            sigma_b_fit_err_um = mean(δs),       # typical single-fit (statistical) error
+            z0_um              = mean(r.z0_um for r in reps),
+            chi2_red           = mean(r.chi2_red for r in reps),
+            bic                = sum(bic(r) for r in reps),  # summed over the repeats
+            zmax_mm            = zmax,
+            n_repeats          = nrep,
+            centre_mm          = C00,            # absolute camera position of z = 0
+            Pdegree            = P,
+        )
 
-    plot_date(dir, d, sel, zfit, reps)
+        plot_date(dir, P, d, sel, zfit, reps)
+    end
 end
 
 # ==============================================================================
-# SUMMARY TABLE, FIGURE, FILES
+# PER-DEGREE TABLES, FIGURES, FILES  (every file name carries its _Pnn label)
 # ==============================================================================
-dirs = collect(keys(results_dict))
-tbl  = reduce(vcat, [permutedims([results_dict[k].current_A, results_dict[k].n_repeats,
-                                  results_dict[k].sigma_b_um, results_dict[k].blurrGwidth_um_std,
-                                  results_dict[k].blurrGwidth_um_sem, results_dict[k].sigma_b_w_um,
-                                  results_dict[k].sigma_b_w_err_um, results_dict[k].z0_um,
-                                  results_dict[k].chi2_red]) for k in dirs])
-pretty_table(tbl;
-    title          = "σ_b — single-pass fit  (nz=$(WANTED_ZBINNING), P$(P_DEGREE), weighting: $(WEIGHTING), pixel box: $(INCLUDE_PIXEL_BOX))",
-    column_labels  = ["I₀ [A]", "n", "σ_b mean [µm]", "std [µm]", "SEM [µm]",
-                      "σ_b wmean [µm]", "± [µm]", "z0 [µm]", "χ²_red"],
+for P in P_DEGREES
+    res  = results[P]
+    dirs = collect(keys(res))
+    tbl  = reduce(vcat, [permutedims([res[k].current_A, res[k].n_repeats, res[k].sigma_b_um, res[k].blurrGwidth_um_std,
+                                      res[k].blurrGwidth_um_sem, res[k].sigma_b_w_um, res[k].sigma_b_w_err_um,
+                                      res[k].z0_um, res[k].chi2_red]) for k in dirs])
+    pretty_table(tbl;
+        title          = "σ_b — single-pass fit  (nz=$(WANTED_ZBINNING), P$(P), weighting: $(WEIGHTING), pixel box: $(INCLUDE_PIXEL_BOX))",
+        column_labels  = ["I₀ [A]", "n", "σ_b mean [µm]", "std [µm]", "SEM [µm]",
+                          "σ_b wmean [µm]", "± [µm]", "z0 [µm]", "χ²_red"],
+        row_labels     = string.(dirs),
+        stubhead_label = "Date",
+        formatters     = [fmt__printf("%.5f", [1]), fmt__printf("%d", [2]),
+                          fmt__printf("%.2f", 3:8), fmt__printf("%.3f", [9])],
+        alignment      = :c,
+        table_format   = TextTableFormat(borders = text_table_borders__unicode_rounded),
+    )
+    σ_all = [res[k].sigma_b_um for k in dirs]
+    @info @sprintf("%s: σ_b (all dates) = %.2f ± %.2f µm  (mean ± between-date SEM, %d dates)",
+                   plabel(P), mean(σ_all), length(σ_all) > 1 ? std(σ_all) / sqrt(length(σ_all)) : NaN, length(σ_all))
+
+    plot_summary(P, res, per_repeat[P])
+
+    jldopen(joinpath(OUTDIR, "blur_sigma_b_$(plabel(P)).jld2"), "w") do f
+        f["convolution"]         = res              # drop-in for SG2026Q2_experiment_summary.jl
+        f["per_repeat"]          = per_repeat[P]
+        f["meta/zbinning"]       = WANTED_ZBINNING
+        f["meta/smoothing"]      = WANTED_SMOOTH
+        f["meta/Pdegree"]        = P
+        f["meta/fit_shift"]      = FIT_SHIFT
+        f["meta/weighting"]      = string(WEIGHTING)
+        f["meta/pixel_box"]      = INCLUDE_PIXEL_BOX
+        f["meta/theory_dz_mm"]   = THEORY_DZ_MM
+        f["meta/run_stamp"]      = RUN_STAMP
+        f["meta/model"]          = "y = A·(F⊗G_σb)(z−z0) + P_n(z); VarPro + FFT; weighting = $(WEIGHTING)"
+    end
+
+    open(joinpath(OUTDIR, "sigma_b_summary_$(plabel(P)).csv"), "w") do io
+        println(io, "date,Pdegree,current_A,n_repeats,sigma_b_um,std_um,sem_um,sigma_b_wmean_um,sigma_b_wmean_err_um,z0_um,chi2_red,bic")
+        for k in dirs
+            r = res[k]
+            @printf(io, "%s,%d,%.6f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f\n", k, P, r.current_A, r.n_repeats,
+                    r.sigma_b_um, r.blurrGwidth_um_std, r.blurrGwidth_um_sem, r.sigma_b_w_um,
+                    r.sigma_b_w_err_um, r.z0_um, r.chi2_red, r.bic)
+        end
+    end
+end
+
+# ==============================================================================
+# CROSS-DEGREE SUMMARY: mean σ_b per date for every degree, and which degree BIC prefers
+# ==============================================================================
+Ps    = collect(P_DEGREES)
+dirs  = collect(keys(results[first(Ps)]))
+σmat  = [results[P][d].sigma_b_um for d in dirs, P in Ps]
+bmat  = [results[P][d].bic        for d in dirs, P in Ps]
+bestP = [Ps[argmin(bmat[i, :])] for i in eachindex(dirs)]
+μP    = vec(mean(σmat; dims = 1))
+seP   = vec(std(σmat; dims = 1)) ./ sqrt(length(dirs))
+spread = vec(maximum(σmat; dims = 2) .- minimum(σmat; dims = 2))
+
+pretty_table(hcat(σmat, bestP, spread);
+    title          = "Mean σ_b per date [µm] vs background degree  (nz=$(WANTED_ZBINNING), z0 $(FIT_SHIFT ? "fitted" : "fixed"), weighting: $(WEIGHTING))",
+    column_labels  = vcat(["P$(P)" for P in Ps], ["BIC best", "spread"]),
     row_labels     = string.(dirs),
     stubhead_label = "Date",
-    formatters     = [fmt__printf("%.5f", [1]), fmt__printf("%d", [2]),
-                      fmt__printf("%.2f", 3:8), fmt__printf("%.3f", [9])],
+    formatters     = [fmt__printf("%.2f", 1:length(Ps)), fmt__printf("P%d", [length(Ps) + 1]), fmt__printf("%.2f", [length(Ps) + 2])],
+    fit_table_in_display_horizontally = false,
+    alignment      = :c,
+    table_format   = TextTableFormat(borders = text_table_borders__unicode_rounded),
+)
+pretty_table(permutedims(hcat(μP, seP));
+    title          = "All-date mean σ_b ± between-date SEM [µm]",
+    column_labels  = ["P$(P)" for P in Ps],
+    row_labels     = ["mean", "SEM"],
+    formatters     = [fmt__printf("%.2f")],
     alignment      = :c,
     table_format   = TextTableFormat(borders = text_table_borders__unicode_rounded),
 )
 
-σ_all     = [results_dict[k].sigma_b_um for k in dirs]
-σ_all_sem = length(σ_all) > 1 ? std(σ_all) / sqrt(length(σ_all)) : NaN
-@info @sprintf("σ_b (all dates) = %.2f ± %.2f µm  (mean ± between-date SEM, %d dates)",
-               mean(σ_all), σ_all_sem, length(σ_all))
+plot_degree_scan(results, per_repeat)
 
-plot_summary(results_dict, per_repeat)
-
-jldopen(joinpath(OUTDIR, "blur_sigma_b_P$(P_DEGREE).jld2"), "w") do f
-    f["convolution"]         = results_dict      # drop-in for SG2026Q2_experiment_summary.jl
-    f["per_repeat"]          = per_repeat
-    f["meta/zbinning"]       = WANTED_ZBINNING
-    f["meta/smoothing"]      = WANTED_SMOOTH
-    f["meta/Pdegree"]        = P_DEGREE
-    f["meta/fit_shift"]      = FIT_SHIFT
-    f["meta/weighting"]      = string(WEIGHTING)
-    f["meta/pixel_box"]      = INCLUDE_PIXEL_BOX
-    f["meta/theory_dz_mm"]   = THEORY_DZ_MM
-    f["meta/run_stamp"]      = RUN_STAMP
-    f["meta/model"]          = "y = A·(F⊗G_σb)(z−z0) + P_n(z); VarPro + FFT; weighting = $(WEIGHTING)"
-end
-
-open(joinpath(OUTDIR, "sigma_b_summary.csv"), "w") do io
-    println(io, "date,current_A,n_repeats,sigma_b_um,std_um,sem_um,sigma_b_wmean_um,sigma_b_wmean_err_um,z0_um,chi2_red")
-    for k in dirs
-        r = results_dict[k]
-        @printf(io, "%s,%.6f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n", k, r.current_A, r.n_repeats,
-                r.sigma_b_um, r.blurrGwidth_um_std, r.blurrGwidth_um_sem, r.sigma_b_w_um,
-                r.sigma_b_w_err_um, r.z0_um, r.chi2_red)
+open(joinpath(OUTDIR, "sigma_b_degree_scan_$(plabel(first(Ps)))-$(plabel(last(Ps))).csv"), "w") do io
+    println(io, join(vcat("date", ["sigma_b_P$(P)_um" for P in Ps], ["bic_P$(P)" for P in Ps], "bic_best_P"), ","))
+    for (i, d) in enumerate(dirs)
+        println(io, join(vcat(d, [@sprintf("%.4f", x) for x in σmat[i, :]], [@sprintf("%.3f", x) for x in bmat[i, :]],
+                              string(bestP[i])), ","))
     end
 end
 
