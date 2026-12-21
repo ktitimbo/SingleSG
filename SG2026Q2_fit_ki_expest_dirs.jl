@@ -294,6 +294,7 @@ const FIG_EXT        = "png"   # extension of the saved figures: "png" | "pdf" |
 const PX_PER_UNIT    = 3       # PNG resolution: pixels per figure unit (size=(900,800) → 2700×2400 px)
 const SHOW_FIGS      = false    # display every figure (false: only save them — faster for many directories)
 const SHOW_DIR_LABEL = true    # true → directory code name in the lower-right corner of fig004 and fig005
+const QM_CURVE_LEGEND = "Existing model"   # legend name of the QM curve in every figure (change it only here)
 # fig_ki_slices: currents (A) of the three panels — top (linear, μm) | middle (log) | bottom (log)
 const I_compared  = [[0.0], [0.001, 0.005, 0.010, 0.015], [0.850, 0.900, 0.950, 1.000]];
 # fig_fit_surface: colour range of the surface/contour (mm) and top of the kᵢ axis of the contour (×10⁻⁶)
@@ -2423,7 +2424,7 @@ function analyze_directory(DATA_DIR::AbstractString)
     # Here the points are individual measurements (approximately independent),
     # so χ²_red is meaningful.
     # -----------------------------------------------------------------------------
-    lbl_qm  = L"Existing models ($s = %$(fmt(fit_qs.scale, 4))$, $z_{\mathrm{init}} = %$(fmt(1e3*fit_qs.z_init, 3))\ \mathrm{\mu m}$)";
+    lbl_qm  = L"%$(QM_CURVE_LEGEND) ($s = %$(fmt(fit_qs.scale, 4))$, $z_{\mathrm{init}} = %$(fmt(1e3*fit_qs.z_init, 3))\ \mathrm{\mu m}$)";
     lbl_cqd = L"Co-quantum dynamics ($k_{i}=%$(fmt(fit_cs.ki, 4)) \times10^{-6}$, $s = %$(fmt(fit_cs.scale, 4))$, $z_{\mathrm{init}} = %$(fmt(1e3*fit_cs.z_init, 3))\ \mathrm{\mu m}$)";
     # current axis of fig003 and fig004: ticks labelled in mA, minor ticks at every 1…9 × 10ⁿ A
     I_ticks_mA = (xticks = ([0.020, 0.040, 0.080, 0.100, 0.200, 0.400, 0.800, 1.000], ["20", "40", "80", "100", "200", "400", "800", "1000"]),
@@ -2508,7 +2509,7 @@ function analyze_directory(DATA_DIR::AbstractString)
         strokecolor = :black, strokewidth = 1.2, label = "Experimental data ($(DATA_DIR))")
     # full legend (formerly a separate overlay figure): every fitted parameter with its uncertainty,
     # calibration tail as the legend title, analysis settings as a text line
-    lbl_qm_full  = L"Existing models: $s = %$(fmt(fit_qs.scale, 4)) \pm %$(fmt(fit_qs.scale_err, 1))$, $z_{\mathrm{init}} = (%$(fmt(1e3*fit_qs.z_init, 3)) \pm %$(fmt(1e3*fit_qs.z_init_err, 1)))\ \mathrm{\mu m}$"
+    lbl_qm_full  = L"%$(QM_CURVE_LEGEND): $s = %$(fmt(fit_qs.scale, 4)) \pm %$(fmt(fit_qs.scale_err, 1))$, $z_{\mathrm{init}} = (%$(fmt(1e3*fit_qs.z_init, 3)) \pm %$(fmt(1e3*fit_qs.z_init_err, 1)))\ \mathrm{\mu m}$"
     lbl_cqd_full = L"Co-quantum dynamics: $k_{i} = \left( %$(fmt(fit_cs.ki, 4)) \pm %$(fmt(fit_cs.ki_err, 1)) \right) \times 10^{-6}$, $s = %$(fmt(fit_cs.scale, 4)) \pm %$(fmt(fit_cs.scale_err, 1))$, $z_{\mathrm{init}} = (%$(fmt(1e3*fit_cs.z_init, 3)) \pm %$(fmt(1e3*fit_cs.z_init_err, 1)))\ \mathrm{\mu m}$"
     lines!(ax_fit, I_scan[mask_qm_scan],  m_qm_scan[mask_qm_scan];  color = :blue, linewidth = 1.75, label = lbl_qm_full)
     lines!(ax_fit, I_scan[mask_cqd_scan], m_cqd_scan[mask_cqd_scan]; color = :red,  linewidth = 2,    label = lbl_cqd_full)
@@ -2605,7 +2606,7 @@ function analyze_directory(DATA_DIR::AbstractString)
         scatter!(ax, xd, logsafe(z_sc); marker = :circle, markersize = 11, color = :white,
                  strokecolor = :black, strokewidth = 0.9, label = "Experiment")
         lines!(ax, xm[sg_qm], m_qm_sg[sg_qm]; color = :blue, linewidth = 1.75,
-               linestyle = :dash, label = "Existing models")
+               linestyle = :dash, label = QM_CURVE_LEGEND)
         lines!(ax, xm[sg_cqd], m_cqd_sg[sg_cqd]; color = :red, linewidth = 2,
             #    label = L"Coquantum dynamics: $k_{i} \approx %$(fmt(fit_cs.ki, 2)) \times 10^{-6}$",
                label = "Coquantum dynamics")
@@ -3192,7 +3193,7 @@ function summary_all_directories_fig(I_lo)
                  color = :transparent, strokecolor = cols_dir[j], strokewidth = 1.3, label = d)
     end
     lines!(ax, I_sum[mk_qm_sum], m_qm_sum[mk_qm_sum]; color = :blue, linewidth = 2.5, linestyle = :dash,
-        label = L"Existing models: $\tilde{z}_{\mathrm{init}} = %$(fmt(1e3*zi_qm_med, 3))\ \mathrm{\mu m}$, $\tilde{s} = %$(fmt(s_qm_med, 4))$")
+        label = L"%$(QM_CURVE_LEGEND): $\tilde{z}_{\mathrm{init}} = %$(fmt(1e3*zi_qm_med, 3))\ \mathrm{\mu m}$, $\tilde{s} = %$(fmt(s_qm_med, 4))$")
     lines!(ax, I_sum[mk_cqd_sum], m_cqd_sum[mk_cqd_sum]; color = :red, linewidth = 2.5,
         label = L"Co-quantum dynamics: $\tilde{k}_{i} = %$(fmt(ki_med, 3))\times 10^{-6}$, $\tilde{z}_{\mathrm{init}} = %$(fmt(1e3*zi_cqd_med, 3))\ \mathrm{\mu m}$, $\tilde{s} = %$(fmt(s_cqd_med, 4))$")
     xlims!(ax, 0.95 * I_THRESHOLD, 1.05 * 1.0)        # 0.95·I_THRESHOLD … 1.05 A (same as fig003, fig004)
