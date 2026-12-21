@@ -39,6 +39,11 @@
 #   sigma_b_summary_Pnn.png/.csv  σ_b per date for degree nn
 #   blur_sigma_b_Pnn.jld2         results for degree nn
 #   sigma_b_degree_scan_P02-P10.png/.csv  mean σ_b per date vs degree, and ΔBIC
+#   sigma_b_groups_Pnn.csv        σ_b averaged over each date group of DIR_LIST
+#   sigma_b_groups_degree_scan_P02-P10.csv  group means ± SEM vs degree
+#   sigma_b_final.jld2            everything above as plain arrays, plus the P_DEGREE_REF result per date
+#                                 and per group (read by SG2026Q2_sim_tables_exp_estimator.jl)
+# all in data_studies/SIGMAB2026_nz<k>_<timestamp>/ (k = z-binning, from the command line)
 #
 # ------------------------------------------------------------------------------
 # ALGORITHM (variable projection + Fourier-space convolution)
@@ -104,7 +109,9 @@ cd(@__DIR__)
 const HOSTNAME     = gethostname()
 const PROGRAM_FILE = @__FILE__
 const BASE_PATH    = raw"F:\SternGerlachExperiments"   # machine-specific
-const OUTDIR       = joinpath(@__DIR__, "data_studies", "SIGMAB2026_" * RUN_STAMP)
+# camera z-binning: default 1, or from the command line, e.g. `julia SG2026Q2_sigma_b_fit.jl 2`
+const WANTED_ZBINNING = isempty(ARGS) ? 1 : parse(Int, ARGS[1])
+const OUTDIR       = joinpath(@__DIR__, "data_studies", "SIGMAB2026_nz$(WANTED_ZBINNING)_" * RUN_STAMP)
 isdir(OUTDIR) || mkpath(OUTDIR)
 @info "Output directory" path = OUTDIR
 # ── Custom modules ────────────────────────────────────────────────────────────
@@ -165,7 +172,7 @@ end
 # ==============================================================================
 # FIT CONFIGURATION
 # ==============================================================================
-const WANTED_ZBINNING  = 2
+# WANTED_ZBINNING (camera z-binning) is set near the top, before OUTDIR, from ARGS (default 2)
 const WANTED_SMOOTH    = 0.01      # only selects the JLD2 key; the RAW profile is fitted
 const P_DEGREES        = 2:10      # polynomial background degrees scanned; every one is fitted and saved
                                     # (odd degrees add nothing: the problem is symmetric about z = 0)
@@ -178,22 +185,48 @@ const FIT_SHIFT        = true      # true: fit the centring offset z0 | false: z
                                     # measured fw F1/F2 midpoint (mean over the zero-current repeats).
                                     # Either way σ_b agrees to < 0.2 µm (tested on all dates).
 const WEIGHTING        = :uniform  # :uniform (OLS, like stage 1 of the old script) | :errors (1/F1_err)
-const INCLUDE_PIXEL_BOX = false    # true: model the pixel box explicitly, so σ_b excludes it
+const INCLUDE_PIXEL_BOX = true    # true: model the pixel box explicitly, so σ_b excludes it
                                     # (false keeps σ_b comparable with the old σ_w)
 const SIGMA_SCAN_UM    = exp.(range(log(2.0), log(800.0); length = 90))   # coarse scan [µm]
 
+# Dates in groups: every date is fitted on its own, and at the end the per-date results
+# are also averaged within each bracketed group (e.g. one group per measurement campaign).
 const DIR_LIST = [
-    "20260819",
-    "20260821", "20260826", "20260827", "20260831", "20260902",
-    "20260903",
-    "20261105", "20261111", "20261112", "20261113", "20261116", "20261118",
+    ["20260819"], 
+    ["20260821", "20260826", "20260827", "20260831", "20260902"],
+    ["20260903"],
+    ["20261105", "20261111", "20261112", "20261113", "20261116", "20261118"],
 ]
+const DIR_FLAT = reduce(vcat, DIR_LIST)          # all dates, in group order
+allunique(DIR_FLAT) || error("DIR_LIST: a date appears more than once")
+"Group label: its first and last date."
+glabel(g) = length(g) == 1 ? g[1] : "$(first(g))–$(last(g))"
+const GROUP_COLORS = Makie.wong_colors()[[6, 1, 3, 4, 2, 5, 7]]
+gcolor(j) = GROUP_COLORS[mod1(j, length(GROUP_COLORS))]
+
+"""
+    group_stats(res, g)
+
+Average of the per-date results `res` over the dates of group `g`:
+mean of the date means, between-date std and SEM (the spread between dates is the
+honest error here: it is far larger than the fit errors), and the inverse-variance
+weighted mean of the per-date weighted means with its (statistical only) error.
+"""
+function group_stats(res, g)
+    s  = [res[d].sigma_b_um for d in g]
+    sw = [res[d].sigma_b_w_um for d in g]
+    w  = [1 / res[d].sigma_b_w_err_um^2 for d in g]
+    n  = length(s)
+    return (n = n, mean = mean(s), std = n > 1 ? std(s) : NaN, sem = n > 1 ? std(s) / sqrt(n) : NaN,
+            min = minimum(s), max = maximum(s), wmean = sum(w .* sw) / sum(w), wmean_err = sqrt(1 / sum(w)),
+            z0_um = mean(res[d].z0_um for d in g), chi2_red = mean(res[d].chi2_red for d in g))
+end
 
 summary_path(dir) = joinpath(BASE_PATH, "EXPDATA_ANALYSIS", "summary", dir, dir * "_report_summary.jld2")
 
 # ── Preflight: every input readable before any fitting ────────────────────────
 let problems = String[]
-    for dir in DIR_LIST
+    for dir in DIR_FLAT
         path = summary_path(dir)
         if !isfile(path)
             push!(problems, "$dir : file not found ($path)"); continue
@@ -208,7 +241,7 @@ let problems = String[]
         end
     end
     isempty(problems) || error("Input preflight failed:\n  " * join(problems, "\n  "))
-    @info "Preflight OK" dates = length(DIR_LIST)
+    @info "Preflight OK" dates = length(DIR_FLAT) groups = length(DIR_LIST)
 end
 
 # ==============================================================================
@@ -415,10 +448,10 @@ function plot_date(dir, P, d, sel, zfit, reps)
         pk = maximum(r.signal)
         first_col = j == 1
 
-        ttl = L"\textrm{row}\ %$(r.row):\ \sigma_b = %$(round(r.sigma_b_um; digits=1)) \pm %$(round(r.sigma_b_err_um; digits=1))\ \mu\textrm{m},\ z_0 = %$(round(r.z0_um; digits=1))\ \mu\textrm{m}"
+        ttl = L"\textrm{row}\ %$(r.row):\ \sigma_{b} = %$(round(r.sigma_b_um; digits=1)) \pm %$(round(r.sigma_b_err_um; digits=1))\ \mu\textrm{m},\ z_{c} = %$(round(r.z0_um; digits=1))\ \mu\textrm{m}"
         a1 = Axis(fig[1, j]; title = ttl, ylabel = first_col ? "intensity (a.u.)" : "", xticklabelsvisible = false)
         scatter!(a1, zfit, y; markersize = 4, color = :white, strokecolor = C_DATA, strokewidth = 0.7, label = "data")
-        lines!(a1, zfit, r.model; color = C_MODEL, linewidth = 1.8, label = L"A\,(F\otimes G_{\sigma_b}) + P_{%$(P)}")
+        lines!(a1, zfit, r.model; color = C_MODEL, linewidth = 1.8, label = L"A\,(F\otimes G_{\sigma_{b}}) + P_{%$(P)}")
         lines!(a1, zfit, r.background; color = C_BG, linewidth = 1.4, linestyle = :dash, label = L"P_{%$(P)}(z)")
         xlims!(a1, -ZOOM_MM, ZOOM_MM)
         first_col && axislegend(a1; position = :rt)
@@ -426,7 +459,7 @@ function plot_date(dir, P, d, sel, zfit, reps)
         a2 = Axis(fig[2, j]; ylabel = first_col ? "signal (a.u.)" : "", xticklabelsvisible = false)
         scatter!(a2, zfit, y .- r.background; markersize = 4, color = :white, strokecolor = C_DATA, strokewidth = 0.7,
                  label = "data − background")
-        lines!(a2, zfit, r.signal; color = C_MODEL, linewidth = 1.8, label = L"A\,(F\otimes G_{\sigma_b})")
+        lines!(a2, zfit, r.signal; color = C_MODEL, linewidth = 1.8, label = L"A\,(F\otimes G_{\sigma_{b}})")
         xlims!(a2, -ZOOM_MM, ZOOM_MM)
         first_col && axislegend(a2; position = :rt)
 
@@ -437,15 +470,16 @@ function plot_date(dir, P, d, sel, zfit, reps)
         linkxaxes!(a1, a2, a3)
 
         a4 = Axis(fig[4, j]; xlabel = L"\sigma\ (\mu\mathrm{m})",
-                  ylabel = first_col ? L"\Delta\chi^2" : "", title = L"\Delta\chi^2\ \textrm{profile}\ (z_0\ \textrm{fixed})")
+                  ylabel = first_col ? L"\Delta\chi^{2}" : "", title = L"\Delta\chi^{2}\ \textrm{profile}\ (z_{c}\ \textrm{fixed})")
         lines!(a4, r.sigma_scan_um, r.dchi2_profile; color = :black, linewidth = 1.5)
         vlines!(a4, r.sigma_b_um; color = C_MODEL, linewidth = 1.2)
         ylims!(a4, 0, 50); xlims!(a4, r.sigma_b_um / 2, r.sigma_b_um * 2)
     end
     rowsize!(fig.layout, 1, Relative(0.32)); rowsize!(fig.layout, 2, Relative(0.27))
     rowsize!(fig.layout, 3, Relative(0.18))
-    Label(fig[0, :], "$dir — zero-current repeats, single Gaussian blur  (nz = $(WANTED_ZBINNING), P$(P), " *
-          "z0 $(FIT_SHIFT ? "fitted" : "fixed at fw midpoint"))"; fontsize = 17)
+    zctxt = FIT_SHIFT ? "fitted" : "fixed at fw midpoint"
+    Label(fig[0, :], L"\textrm{%$(dir):\ zero current repeats, single Gaussian blur}\ \ (n_{z} = %$(WANTED_ZBINNING),\ P_{%$(P)},\ z_{c}\ \textrm{%$(zctxt)})";
+          fontsize = 17)
     savefig_makie(fig, "sigma_b_fit_$(dir)_$(plabel(P))")
     return fig
 end
@@ -462,9 +496,9 @@ function plot_summary(P, res, reps_by_dir)
     μ    = [res[k].sigma_b_um for k in dirs]
     err  = [isnan(res[k].blurrGwidth_um_std) ? res[k].sigma_b_fit_err_um : res[k].blurrGwidth_um_std for k in dirs]
     fig = Figure(size = (1000, 480))
-    z0txt = FIT_SHIFT ? "fitted" : "fixed"
-    ax  = Axis(fig[1, 1]; ylabel = L"\sigma_b\ (\mu\mathrm{m})", xticks = (x, string.(dirs)), xticklabelrotation = π / 4,
-               title = L"\sigma_b\ \textrm{per date}\ \ (n_z = %$(WANTED_ZBINNING),\ P_{%$(P)},\ z_0\ \textrm{%$(z0txt)},\ \textrm{weighting = %$(WEIGHTING)})",
+    zctxt = FIT_SHIFT ? "fitted" : "fixed"
+    ax  = Axis(fig[1, 1]; ylabel = L"\sigma_{b}\ (\mu\mathrm{m})", xticks = (x, string.(dirs)), xticklabelrotation = π / 4,
+               title = L"\sigma_{b}\ \textrm{per date}\ \ (n_{z} = %$(WANTED_ZBINNING),\ P_{%$(P)},\ z_{c}\ \textrm{%$(zctxt)},\ \textrm{weighting: %$(WEIGHTING)})",
                xminorticksvisible = false)
     for (k, dir) in enumerate(dirs)
         s = [r.sigma_b_um for r in reps_by_dir[dir]]
@@ -475,9 +509,17 @@ function plot_summary(P, res, reps_by_dir)
     # open marker: solid outline, light translucent fill of the same colour, so the repeats show through
     scatter!(ax, x, μ; markersize = 13, color = (C_BG, 0.2), strokecolor = C_BG, strokewidth = 1.6,
              label = "mean ± std of repeats")
-    hlines!(ax, mean(μ); color = C_MODEL, linestyle = :dash, linewidth = 1.4,
-            label = @sprintf("all dates: %.1f ± %.1f µm", mean(μ), length(μ) > 1 ? std(μ) / sqrt(length(μ)) : NaN))
-    axislegend(ax; position = :rt)
+    # group means: dashed line over the group's dates, band = ± between-date std
+    for (j, g) in enumerate(DIR_LIST)
+        gs = group_stats(res, g)
+        xr = [findfirst(==(first(g)), dirs) - 0.4, findfirst(==(last(g)), dirs) + 0.4]
+        c  = gcolor(j)
+        isnan(gs.std) || band!(ax, xr, fill(gs.mean - gs.std, 2), fill(gs.mean + gs.std, 2); color = (c, 0.12))
+        lines!(ax, xr, fill(gs.mean, 2); color = c, linestyle = :dash, linewidth = 1.6,
+               label = @sprintf("%s: %.1f ± %.1f µm (std %.1f)", glabel(g), gs.mean, gs.sem, gs.std))
+        j < length(DIR_LIST) && vlines!(ax, xr[2] + 0.1; color = :gray60, linewidth = 0.8)
+    end
+    axislegend(ax; position = :rt, labelsize = 11)
     savefig_makie(fig, "sigma_b_summary_$(plabel(P))")
     return fig
 end
@@ -487,7 +529,7 @@ end
 
 Cross-degree summary:
   (a) mean σ_b per date vs polynomial degree (one line per date)
-  (b) all-date mean σ_b ± between-date SEM vs degree
+  (b) mean σ_b of each date group (DIR_LIST) ± between-date SEM vs degree
   (c) ΔBIC vs degree, summed over the zero-current repeats of each date, relative
       to that date's best degree — why a given degree is preferred
 Saved as `sigma_b_degree_scan_P<min>-P<max>.<FIG_EXT>`.
@@ -497,8 +539,9 @@ function plot_degree_scan(results, per_repeat)
     cols  = Makie.wong_colors()
     style(k) = (color = cols[mod1(k, length(cols))], linestyle = k > length(cols) ? :dash : :solid)
     fig = Figure(size = (1000, 1150))
-    a1 = Axis(fig[1, 1]; ylabel = L"\textrm{mean}\ \sigma_b\ (\mu\mathrm{m})", xticks = Ps, xticklabelsvisible = false,
-              title = "σ_b per date vs background polynomial degree  (nz = $(WANTED_ZBINNING), z0 $(FIT_SHIFT ? "fitted" : "fixed"))",
+    zctxt = FIT_SHIFT ? "fitted" : "fixed"
+    a1 = Axis(fig[1, 1]; ylabel = L"\textrm{mean}\ \sigma_{b}\ (\mu\mathrm{m})", xticks = Ps, xticklabelsvisible = false,
+              title = L"\sigma_{b}\ \textrm{per date vs background polynomial}\ P_{n}\ \ (n_{z} = %$(WANTED_ZBINNING),\ z_{c}\ \textrm{%$(zctxt)})",
               xminorticksvisible = false)
     for (k, dir) in enumerate(dirs)
         s = [results[P][dir].sigma_b_um for P in Ps]
@@ -507,15 +550,19 @@ function plot_degree_scan(results, per_repeat)
     vlines!(a1, P_DEGREE_REF; color = :gray50, linestyle = :dot, linewidth = 1.2)
     Legend(fig[1, 2], a1; nbanks = 1, labelsize = 11)
 
-    a2 = Axis(fig[2, 1]; ylabel = L"\textrm{mean over dates}\ \sigma_b\ (\mu\mathrm{m})", xticks = Ps,
+    a2 = Axis(fig[2, 1]; ylabel = L"\textrm{group mean}\ \sigma_{b}\ (\mu\mathrm{m})", xticks = Ps,
               xticklabelsvisible = false, xminorticksvisible = false)
-    m  = [mean(results[P][d].sigma_b_um for d in dirs) for P in Ps]
-    se = [std([results[P][d].sigma_b_um for d in dirs]) / sqrt(length(dirs)) for P in Ps]
-    errorbars!(a2, Ps, m, se; whiskerwidth = 8, color = C_BG, linewidth = 1.2)
-    scatterlines!(a2, Ps, m; markersize = 11, color = C_BG, markercolor = (C_BG, 0.2), strokecolor = C_BG, strokewidth = 1.6)
+    for (j, g) in enumerate(DIR_LIST)
+        gs = [group_stats(results[P], g) for P in Ps]
+        m  = [s.mean for s in gs]; se = [s.sem for s in gs]; c = gcolor(j)
+        all(isnan, se) || errorbars!(a2, Ps, m, se; whiskerwidth = 8, color = c, linewidth = 1.2)
+        scatterlines!(a2, Ps, m; markersize = 11, color = c, markercolor = (c, 0.2), strokecolor = c, strokewidth = 1.6,
+                      label = glabel(g))
+    end
     vlines!(a2, P_DEGREE_REF; color = :gray50, linestyle = :dot, linewidth = 1.2)
+    Legend(fig[2, 2], a2; labelsize = 11, framevisible = false)
 
-    a3 = Axis(fig[3, 1]; xlabel = "polynomial degree n", ylabel = L"\Delta\mathrm{BIC}\ \textrm{(per date, vs its best)}",
+    a3 = Axis(fig[3, 1]; xlabel = L"\textrm{background polynomial degree}\ n\ (P_{n})", ylabel = L"\Delta\mathrm{BIC}\ \textrm{(per date, vs its best)}",
               xticks = Ps, xminorticksvisible = false, yscale = Makie.pseudolog10)
     for (k, dir) in enumerate(dirs)
         b = [sum(bic(r) for r in per_repeat[P][dir]) for P in Ps]
@@ -532,12 +579,142 @@ end
 bic(r) = r.npts * log(r.rss / r.npts) + r.npar * log(r.npts)
 
 # ==============================================================================
+# CLOSING TABLES (PrettyTables, coloured when the terminal supports it)
+# ==============================================================================
+const TABLE_IO  = IOContext(stdout, :displaysize => (1000, 400))   # never crop columns
+const TABLE_FMT = TextTableFormat(borders = text_table_borders__unicode_rounded)
+const TABLE_STY = TextTableStyle(title = crayon"bold", subtitle = crayon"dark_gray", row_group_label = crayon"bold")
+const DBIC_BAD  = 100.0      # ΔBIC to a date's best degree above which P_DEGREE_REF is flagged as a poor background
+"std of the repeats, or the single-fit error when there is one repeat."
+std_or_fit(r) = isnan(r.blurrGwidth_um_std) ? r.sigma_b_fit_err_um : r.blurrGwidth_um_std
+
+# Palette: foreground colours only (no backgrounds), readable on dark and light terminals.
+# Each entry: crayon for the table, and the same style for the printed key.
+const PAL = (
+    best = (crayon"bold green",  (color = :green,      bold = true)),   # BIC-best degree of a date
+    ref  = (crayon"bold blue",   (color = :light_blue, bold = true)),   # reference degree P_DEGREE_REF
+    mean = (crayon"bold yellow", (color = :yellow,     bold = true)),   # group mean ± SEM
+    flag = (crayon"red",         (color = :light_red,  bold = false)),  # P_DEGREE_REF fails the background test
+    note = (crayon"cyan",        (color = :cyan,       bold = false)),  # worth a look, not a failure
+)
+
+"Print a colour key under a table: one `sample  meaning` line per entry."
+function print_key(io, entries)
+    println(io, "  Key:")
+    for (style, sample, text) in entries
+        print(io, "    "); printstyled(io, rpad(sample, 16); style...); println(io, "  ", text)
+    end
+    println(io)
+end
+
+"""
+    print_degree_grid(results)
+
+σ_b ± std of repeats for every date (rows, grouped as in DIR_LIST, each group closed by
+its mean ± between-date SEM) and every background degree (columns). Green ★: the date's
+BIC-best degree; bold blue column: P_DEGREE_REF; yellow: group means. A key follows the table.
+"""
+function print_degree_grid(results)
+    Ps   = collect(keys(results)); jref = findfirst(==(P_DEGREE_REF), Ps)
+    rows = Vector{String}[]; lab = String[]; kind = Symbol[]; bestc = Int[]; grp = Pair{Int,String}[]
+    for g in DIR_LIST
+        push!(grp, length(lab) + 1 => "  $(glabel(g))  ($(length(g)) date$(length(g) == 1 ? "" : "s"))")
+        for d in g
+            jb = argmin([results[P][d].bic for P in Ps])
+            push!(rows, [@sprintf("%.2f ± %.2f%s", results[P][d].sigma_b_um, std_or_fit(results[P][d]), c == jb ? " ★" : "  ")
+                         for (c, P) in enumerate(Ps)])
+            push!(lab, d); push!(kind, :date); push!(bestc, jb)
+        end
+        length(g) > 1 && push!(rows, [(s = group_stats(results[P], g); @sprintf("%.2f ± %.2f  ", s.mean, s.sem)) for P in Ps])
+        length(g) > 1 && (push!(lab, "mean ± SEM"); push!(kind, :mean); push!(bestc, 0))
+    end
+    isref(c) = jref !== nothing && c == jref
+    hl = [
+        TextHighlighter((D, i, c) -> kind[i] == :date && c == bestc[i], PAL.best[1]),
+        TextHighlighter((D, i, c) -> kind[i] == :mean,                  PAL.mean[1]),
+        TextHighlighter((D, i, c) -> isref(c),                          PAL.ref[1]),
+    ]
+    pretty_table(TABLE_IO, permutedims(reduce(hcat, rows));
+        title          = "σ_b ± std of repeats [µm] vs background degree  (nz=$(WANTED_ZBINNING), z0 $(FIT_SHIFT ? "fitted" : "fixed"), weighting: $(WEIGHTING), pixel box: $(INCLUDE_PIXEL_BOX))",
+        column_labels  = [["P$(P)" for P in Ps], [isref(c) ? "(ref)" : "" for c in eachindex(Ps)]],
+        row_labels     = lab, row_group_labels = grp, stubhead_label = "Date",
+        highlighters   = hl, alignment = :c, table_format = TABLE_FMT, style = TABLE_STY)
+    print_key(TABLE_IO, [
+        (PAL.best[2], "77.64 ± 0.38 ★", "green ★: the degree with the lowest BIC for that date (its best background polynomial)"),
+        (PAL.ref[2],  "P$(P_DEGREE_REF) column",    "reference degree P_DEGREE_REF, used for the quoted result"),
+        (PAL.mean[2], "mean ± SEM",     "group mean of the dates above ± between-date SEM (groups of DIR_LIST)"),
+        ((;),         "77.43 ± 0.37",   "σ_b ± std of the zero-current repeats (fit error if only one repeat), µm"),
+    ])
+end
+
+"""
+    print_reference_table(results)
+
+The result to quote: one row per date at P_DEGREE_REF (σ_b, std), the date's BIC-best
+degree and σ_b there, their difference, ΔBIC of P_DEGREE_REF to the best degree, and a
+robust z (median/MAD within the group). Red: ΔBIC > DBIC_BAD, i.e. P_DEGREE_REF does not
+describe that date's background; such dates are left out of the extra "w/o flagged" row.
+"""
+function print_reference_table(results)
+    Ps = collect(keys(results))
+    haskey(results, P_DEGREE_REF) || (@warn "P_DEGREE_REF = $(P_DEGREE_REF) not in P_DEGREES: reference table skipped"; return)
+    R  = results[P_DEGREE_REF]
+    D  = Matrix{Any}(undef, 0, 7); lab = String[]; kind = Symbol[]; grp = Pair{Int,String}[]
+    for g in DIR_LIST
+        push!(grp, length(lab) + 1 => "  $(glabel(g))  ($(length(g)) date$(length(g) == 1 ? "" : "s"))")
+        s   = [R[d].sigma_b_um for d in g]
+        med = median(s); mad = 1.4826 * median(abs.(s .- med))
+        bad = falses(length(g))
+        for (k, d) in enumerate(g)
+            b  = [results[P][d].bic for P in Ps]; jb = argmin(b)
+            dB = R[d].bic - b[jb]; bad[k] = dB > DBIC_BAD
+            σb = results[Ps[jb]][d].sigma_b_um
+            D  = vcat(D, permutedims(Any[s[k], std_or_fit(R[d]), "P$(Ps[jb])", σb, σb - s[k], dB,
+                                         mad > 0 ? (s[k] - med) / mad : NaN]))
+            push!(lab, d); push!(kind, bad[k] ? :flag : :date)
+        end
+        if length(g) > 1                                   # a one-date group has no mean to add
+            gs = group_stats(R, g)
+            D  = vcat(D, permutedims(Any[gs.mean, gs.sem, "", "", "", "", ""])); push!(lab, "mean ± SEM"); push!(kind, :mean)
+        end
+        keep = g[.!bad]
+        if any(bad) && length(keep) > 1
+            D = vcat(D, permutedims(Any[mean(R[d].sigma_b_um for d in keep),
+                                        std([R[d].sigma_b_um for d in keep]) / sqrt(length(keep)), "", "", "", "", ""]))
+            push!(lab, "w/o flagged"); push!(kind, :mean2)
+        end
+    end
+    hl = [
+        TextHighlighter((D, i, c) -> kind[i] == :flag,                                    PAL.flag[1]),
+        TextHighlighter((D, i, c) -> kind[i] in (:mean, :mean2),                          PAL.mean[1]),
+        TextHighlighter((D, i, c) -> c == 3 && D[i, 3] == "P$(P_DEGREE_REF)",             PAL.best[1]),
+        TextHighlighter((D, i, c) -> c == 3 && !isempty(D[i, 3]),                         PAL.note[1]),
+        TextHighlighter((D, i, c) -> c == 5 && D[i, 5] isa Real && abs(D[i, 5]) > 1,      PAL.note[1]),
+        TextHighlighter((D, i, c) -> c == 1,                                              crayon"bold"),
+    ]
+    pretty_table(TABLE_IO, D;
+        title          = "σ_b at the reference degree P$(P_DEGREE_REF)  (nz=$(WANTED_ZBINNING), pixel box: $(INCLUDE_PIXEL_BOX))  — groups of DIR_LIST",
+        column_labels  = [["σ_b", "std", "BIC best", "σ_b at best", "Δσ_b", "ΔBIC", "z"],
+                          ["[µm]", "[µm]", "", "[µm]", "[µm]", "at P$(P_DEGREE_REF)", "robust"]],
+        row_labels     = lab, row_group_labels = grp, stubhead_label = "Date",
+        formatters     = [(v, i, j) -> v isa Real ? (isnan(v) ? "—" : j == 7 ? @sprintf("%+.1f", v) : j == 6 ? @sprintf("%.0f", v) : @sprintf("%.2f", v)) : v],
+        highlighters   = hl, alignment = :c, table_format = TABLE_FMT, style = TABLE_STY)
+    print_key(TABLE_IO, [
+        (PAL.best[2], "P$(P_DEGREE_REF)",           "BIC best: the reference degree is also the date's best background degree"),
+        (PAL.note[2], "P10  /  -2.54",  "BIC prefers another degree  /  |Δσ_b| > 1 µm between that degree and P$(P_DEGREE_REF)"),
+        (PAL.flag[2], "whole row",      "P$(P_DEGREE_REF) does not describe this date's background (ΔBIC > $(round(Int, DBIC_BAD))); left out of \"w/o flagged\""),
+        (PAL.mean[2], "mean ± SEM",     "group mean ± between-date SEM; \"w/o flagged\" = same without the red dates"),
+        ((;),         "Δσ_b, ΔBIC, z",  "σ_b(best) − σ_b(P$(P_DEGREE_REF));  BIC(P$(P_DEGREE_REF)) − BIC(best);  (σ_b − group median)/MAD, — if undefined"),
+    ])
+end
+
+# ==============================================================================
 # MAIN LOOP — data, window and theory once per date, then every degree
 # ==============================================================================
 results    = OrderedDict(P => OrderedDict{Any, NamedTuple}() for P in P_DEGREES)          # P → date → summary
 per_repeat = OrderedDict(P => OrderedDict{String, Vector{NamedTuple}}() for P in P_DEGREES) # P → date → repeats
 
-for dir in DIR_LIST
+for dir in DIR_FLAT
     @info "\e[1;94mDATASET\e[0m \e[1;93m$dir\e[0m"
 
     d = jldopen(summary_path(dir), "r") do f
@@ -652,11 +829,34 @@ for P in P_DEGREES
     @info @sprintf("%s: σ_b (all dates) = %.2f ± %.2f µm  (mean ± between-date SEM, %d dates)",
                    plabel(P), mean(σ_all), length(σ_all) > 1 ? std(σ_all) / sqrt(length(σ_all)) : NaN, length(σ_all))
 
+    # ── group averages ────────────────────────────────────────────────────────
+    gstats = [group_stats(res, g) for g in DIR_LIST]
+    pretty_table(reduce(vcat, [permutedims([s.n, s.mean, s.std, s.sem, s.min, s.max, s.wmean, s.wmean_err, s.z0_um, s.chi2_red])
+                               for s in gstats]);
+        title          = "σ_b — group averages of the per-date means  (nz=$(WANTED_ZBINNING), P$(P))",
+        column_labels  = ["dates", "σ_b mean [µm]", "std [µm]", "SEM [µm]", "min [µm]", "max [µm]",
+                          "σ_b wmean [µm]", "± stat [µm]", "z0 [µm]", "χ²_red"],
+        row_labels     = glabel.(DIR_LIST),
+        stubhead_label = "Group",
+        formatters     = [fmt__printf("%d", [1]), fmt__printf("%.2f", 2:9), fmt__printf("%.3f", [10])],
+        alignment      = :c,
+        table_format   = TextTableFormat(borders = text_table_borders__unicode_rounded),
+    )
+    open(joinpath(OUTDIR, "sigma_b_groups_$(plabel(P)).csv"), "w") do io
+        println(io, "group,first_date,last_date,n_dates,Pdegree,sigma_b_mean_um,std_um,sem_um,min_um,max_um,sigma_b_wmean_um,sigma_b_wmean_err_um,z0_um,chi2_red")
+        for (j, (g, s)) in enumerate(zip(DIR_LIST, gstats))
+            @printf(io, "%d,%s,%s,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n", j, first(g), last(g), s.n, P,
+                    s.mean, s.std, s.sem, s.min, s.max, s.wmean, s.wmean_err, s.z0_um, s.chi2_red)
+        end
+    end
+
     plot_summary(P, res, per_repeat[P])
 
     jldopen(joinpath(OUTDIR, "blur_sigma_b_$(plabel(P)).jld2"), "w") do f
         f["convolution"]         = res              # drop-in for SG2026Q2_experiment_summary.jl
         f["per_repeat"]          = per_repeat[P]
+        f["groups/dates"]        = DIR_LIST
+        f["groups/stats"]        = gstats           # one NamedTuple per group, same order as DIR_LIST
         f["meta/zbinning"]       = WANTED_ZBINNING
         f["meta/smoothing"]      = WANTED_SMOOTH
         f["meta/Pdegree"]        = P
@@ -687,28 +887,19 @@ dirs  = collect(keys(results[first(Ps)]))
 σmat  = [results[P][d].sigma_b_um for d in dirs, P in Ps]
 bmat  = [results[P][d].bic        for d in dirs, P in Ps]
 bestP = [Ps[argmin(bmat[i, :])] for i in eachindex(dirs)]
-μP    = vec(mean(σmat; dims = 1))
-seP   = vec(std(σmat; dims = 1)) ./ sqrt(length(dirs))
-spread = vec(maximum(σmat; dims = 2) .- minimum(σmat; dims = 2))
 
-pretty_table(hcat(σmat, bestP, spread);
-    title          = "Mean σ_b per date [µm] vs background degree  (nz=$(WANTED_ZBINNING), z0 $(FIT_SHIFT ? "fitted" : "fixed"), weighting: $(WEIGHTING))",
-    column_labels  = vcat(["P$(P)" for P in Ps], ["BIC best", "spread"]),
-    row_labels     = string.(dirs),
-    stubhead_label = "Date",
-    formatters     = [fmt__printf("%.2f", 1:length(Ps)), fmt__printf("P%d", [length(Ps) + 1]), fmt__printf("%.2f", [length(Ps) + 2])],
-    fit_table_in_display_horizontally = false,
-    alignment      = :c,
-    table_format   = TextTableFormat(borders = text_table_borders__unicode_rounded),
-)
-pretty_table(permutedims(hcat(μP, seP));
-    title          = "All-date mean σ_b ± between-date SEM [µm]",
-    column_labels  = ["P$(P)" for P in Ps],
-    row_labels     = ["mean", "SEM"],
-    formatters     = [fmt__printf("%.2f")],
-    alignment      = :c,
-    table_format   = TextTableFormat(borders = text_table_borders__unicode_rounded),
-)
+print_degree_grid(results)        # σ_b ± std for every date and degree, BIC-best marked, group means
+print_reference_table(results)    # the result to quote, at P_DEGREE_REF, with flags
+
+Gm  = [group_stats(results[P], g).mean for g in DIR_LIST, P in Ps]
+Gse = [group_stats(results[P], g).sem  for g in DIR_LIST, P in Ps]
+open(joinpath(OUTDIR, "sigma_b_groups_degree_scan_$(plabel(first(Ps)))-$(plabel(last(Ps))).csv"), "w") do io
+    println(io, join(vcat("group", "first_date", "last_date", ["sigma_b_P$(P)_um" for P in Ps], ["sem_P$(P)_um" for P in Ps]), ","))
+    for (j, g) in enumerate(DIR_LIST)
+        println(io, join(vcat(string(j), first(g), last(g), [@sprintf("%.4f", x) for x in Gm[j, :]],
+                              [@sprintf("%.4f", x) for x in Gse[j, :]]), ","))
+    end
+end
 
 plot_degree_scan(results, per_repeat)
 
@@ -719,5 +910,55 @@ open(joinpath(OUTDIR, "sigma_b_degree_scan_$(plabel(first(Ps)))-$(plabel(last(Ps
                               string(bestP[i])), ","))
     end
 end
+
+# ==============================================================================
+# FINAL RESULT FILE — plain arrays only (no NamedTuples or custom types), so any
+# script can read it with JLD2 alone; SG2026Q2_sim_tables_exp_estimator.jl uses it.
+# ==============================================================================
+let f_final = joinpath(OUTDIR, "sigma_b_final.jld2"),
+    gid     = [findfirst(g -> d in g, DIR_LIST) for d in dirs],
+    field(name) = [getfield(results[P][d], name) for d in dirs, P in Ps]
+    jldopen(f_final, "w") do f
+        # every date × every degree (rows = dates, columns = P_degrees)
+        f["dates"]              = String.(dirs)
+        f["group_of_date"]      = gid                       # index into "groups"
+        f["groups"]             = [String.(g) for g in DIR_LIST]
+        f["group_labels"]       = glabel.(DIR_LIST)
+        f["P_degrees"]          = Ps
+        f["sigma_b_um"]         = σmat                      # mean over the zero-current repeats
+        f["std_um"]             = field(:blurrGwidth_um_std)
+        f["sem_um"]             = field(:blurrGwidth_um_sem)
+        f["fit_err_um"]         = field(:sigma_b_fit_err_um)
+        f["wmean_um"]           = field(:sigma_b_w_um)
+        f["wmean_err_um"]       = field(:sigma_b_w_err_um)
+        f["z0_um"]              = field(:z0_um)
+        f["chi2_red"]           = field(:chi2_red)
+        f["n_repeats"]          = [results[first(Ps)][d].n_repeats for d in dirs]
+        f["bic"]                = bmat
+        f["bic_best_P"]         = bestP
+        # the result to use: reference degree P_DEGREE_REF, per date and per group
+        if haskey(results, P_DEGREE_REF)
+            R  = results[P_DEGREE_REF]; gs = [group_stats(R, g) for g in DIR_LIST]
+            f["ref/P"]              = P_DEGREE_REF
+            f["ref/sigma_b_um"]     = [R[d].sigma_b_um for d in dirs]
+            f["ref/std_um"]         = [R[d].blurrGwidth_um_std for d in dirs]
+            f["ref/dbic_to_best"]   = [R[d].bic - minimum(results[P][d].bic for P in Ps) for d in dirs]
+            f["ref/group_mean_um"]  = [s.mean for s in gs]   # mean of the per-date means
+            f["ref/group_std_um"]   = [s.std  for s in gs]   # between-date std (NaN for one date)
+            f["ref/group_sem_um"]   = [s.sem  for s in gs]
+            f["ref/group_wmean_um"] = [s.wmean for s in gs]
+            f["ref/group_wmean_err_um"] = [s.wmean_err for s in gs]
+        end
+        f["meta/zbinning"]      = WANTED_ZBINNING
+        f["meta/pixel_box"]     = INCLUDE_PIXEL_BOX
+        f["meta/fit_shift"]     = FIT_SHIFT
+        f["meta/weighting"]     = string(WEIGHTING)
+        f["meta/P_degree_ref"]  = P_DEGREE_REF
+        f["meta/run_stamp"]     = RUN_STAMP
+        f["meta/units"]         = "µm; matrices are dates × P_degrees"
+    end
+    @info "Final result file" path = f_final
+end
+JLD2_MyTools.tree_jld(joinpath(OUTDIR, "sigma_b_final.jld2"))   # every group and key, with type and size
 
 @info "Done" outdir = OUTDIR runtime = Dates.canonicalize(Dates.now() - T_START)
