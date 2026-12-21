@@ -29,20 +29,24 @@ include(joinpath(@__DIR__, "Modules", "JLD2_MyTools.jl"))   # rehash_loaded, for
 # ---- settings -------------------------------------------------------------------
 # Run to plot: a folder data_studies/FIT2026_EXPEST_nz<nz>_lam<λ0>_<TIMESTAMP>/ (TIMESTAMP = yyyymmddTHHMMSSsss),
 # written by SG2026Q2_fit_ki_expest_dirs.jl. The figures go into that folder (plots/).
-#   RUN_FOLDER = nothing                                        → the most recent run (any nz, λ0)
-#   RUN_FOLDER = nothing, RUN_NZ = 1, RUN_LAM = 0.1             → the most recent run with nz = 1, λ0 = 0.1
+#   RUN_FOLDER = nothing  (default: RUN_NZ = 1, RUN_LAM = 0.01) → the most recent run with nz = 1, λ0 = 0.01
+#   RUN_FOLDER = nothing, RUN_NZ = nothing, RUN_LAM = nothing   → the most recent run of any nz, λ0
 #   RUN_FOLDER = "FIT2026_EXPEST_nz1_lam0.1_20261220T233000185" → that run
 # Command line: julia SG2026Q2_plot_fit_ki_expest_dirs.jl [run folder]   or   [nz λ0]
 RUN_FOLDER  = length(ARGS) == 1 ? ARGS[1] : nothing
-RUN_NZ      = length(ARGS) == 2 ? parse(Int, ARGS[1])     : nothing   # nothing → any nz
-RUN_LAM     = length(ARGS) == 2 ? parse(Float64, ARGS[2]) : nothing   # nothing → any λ0
+RUN_NZ      = length(ARGS) == 2 ? parse(Int, ARGS[1])     : 1      # nothing → any nz
+RUN_LAM     = length(ARGS) == 2 ? parse(Float64, ARGS[2]) : 0.01   # nothing → any λ0
 RUN_PREFIX  = "FIT2026_EXPEST_"
+# Directories to plot (from the run): nothing → all; N (integer) → the last N (6 = the November
+# dates, as in the original script); or a list, e.g. ["20261105", "20261118"]
+PLOT_DIRS   = 6
 FIG_EXTS    = ["png", "pdf", "svg"]   # every figure is saved once in each of these formats
 SHOW_FIGS   = isinteractive()         # display the figures in the REPL; only save them when run as `julia script.jl`
 I_LINE_FRAC = 0.98                    # model curves start at I_LINE_FRAC · I_THRESHOLD
 Z_LIMS      = (0.02, 2.5)             # (mm) y range of every peak-position axis, the same for every directory and figure
 G_LIMS      = (4, 300)                # (T/m) x range of the plots vs field gradient
 B_LIMS      = (0.01, 0.8)             # (T)   x range of the plots vs magnetic field
+QM_CURVE_LEGEND = "Existing model"     # legend name of the QM curve in every figure (change it only here)
 # I_LIMS (x range of every plot vs current) is set below from I_THRESHOLD: 0.95·I_THRESHOLD … 1.05 A
 SHOW_DIR_LABEL  = false               # true → directory code name (bold) in the bottom-right corner of every per-directory plot
 DIR_LABEL_COLOR = :gray65             # its colour (light gray; lower number = darker)
@@ -85,7 +89,12 @@ PLOT_DIR    = joinpath(RUN_DIR, "plots")          # every figure of this script 
 mkpath(PLOT_DIR)
 
 f = jldopen(EXPORT_PATH, "r")
-directories = f["meta/directories"][end-5:end]
+all_dirs    = f["meta/directories"]
+directories = PLOT_DIRS === nothing ? all_dirs :
+              PLOT_DIRS isa Integer ? all_dirs[max(1, end - PLOT_DIRS + 1):end] :
+              [d for d in all_dirs if d in PLOT_DIRS]
+isempty(directories) && error("None of PLOT_DIRS = $(PLOT_DIRS) is in the run: $(all_dirs)")
+println("plotting ", length(directories), " of ", length(all_dirs), " directories: ", join(directories, ", "))
 I_THRESHOLD = f["settings/I_threshold_A"]          # (A) lowest current used in the fits, as stored by the fitting script
 I_LINE_LO   = I_LINE_FRAC * I_THRESHOLD            # model curves start here
 I_LIMS      = (0.95 * I_THRESHOLD, 1.05)           # (A) x range of every plot vs current
@@ -134,7 +143,7 @@ for d in directories
         strokecolor = :black, strokewidth = 1.5, label = "Experiment")   # strokewidth: marker outline thickness
 
     lines!(ax, I_qm[keep_qm], z_qm[keep_qm]; QM_LINE...,
-        label = "Existing models")
+        label = QM_CURVE_LEGEND)
     lines!(ax, I_cqd[keep_cqd], z_cqd[keep_cqd]; CQD_LINE...,
         label = "Coquantum dynamics")
 
@@ -189,7 +198,7 @@ for d in directories
         strokecolor = :black, strokewidth = 1.5, label = "Experiment")   # strokewidth: marker outline thickness
 
     lines!(ax, I_qm[keep_qm], z_qm[keep_qm]; QM_LINE...,
-        label = "Existing models")
+        label = QM_CURVE_LEGEND)
 
     xlims!(ax, I_LIMS...)
     ylims!(ax, Z_LIMS...)              # fixed y range (mm): Z_LIMS in settings
@@ -244,7 +253,7 @@ for d in directories
         strokecolor = :black, strokewidth = 1.5, label = "Experiment")   # strokewidth: marker outline thickness
 
     lines!(ax, G_qm[keep_qm], z_qm[keep_qm]; QM_LINE...,
-        label = "Existing models")
+        label = QM_CURVE_LEGEND)
     lines!(ax, G_cqd[keep_cqd], z_cqd[keep_cqd]; CQD_LINE...,
         label = "Coquantum dynamics")
 
@@ -301,7 +310,7 @@ for d in directories
         strokecolor = :black, strokewidth = 1.5, label = "Experiment")   # strokewidth: marker outline thickness
 
     lines!(ax, B_qm[keep_qm], z_qm[keep_qm]; QM_LINE...,
-        label = "Existing models")
+        label = QM_CURVE_LEGEND)
     lines!(ax, B_cqd[keep_cqd], z_cqd[keep_cqd]; CQD_LINE...,
         label = "Coquantum dynamics")
 
@@ -351,7 +360,7 @@ for d in directories
     # solid lines, empty markers (white fill, outlined in the line colour)
     scatterlines!(ax, I, re_qm; color = QM_LINE.color, linewidth = 1.5,
         marker = :rect, markersize = 10, markercolor = :white,
-        strokecolor = QM_LINE.color, strokewidth = 1.5, label = "Existing models")
+        strokecolor = QM_LINE.color, strokewidth = 1.5, label = QM_CURVE_LEGEND)
     scatterlines!(ax, I, re_cqd; color = CQD_LINE.color, linewidth = 1.5,
         marker = :circle, markersize = 10, markercolor = :white,
         strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
@@ -404,7 +413,7 @@ for d in directories
     # solid lines, empty markers (white fill, outlined in the line colour)
     scatterlines!(ax, I, pull_qm; color = QM_LINE.color, linewidth = 1.5,
         marker = :rect, markersize = 10, markercolor = :white,
-        strokecolor = QM_LINE.color, strokewidth = 1.5, label = L"Existing models ($\chi^2_{\mathrm{red}} = %$(c2_qm)$)")
+        strokecolor = QM_LINE.color, strokewidth = 1.5, label = L"%$(QM_CURVE_LEGEND) ($\chi^2_{\mathrm{red}} = %$(c2_qm)$)")
     scatterlines!(ax, I, pull_cqd; color = CQD_LINE.color, linewidth = 1.5,
         marker = :circle, markersize = 10, markercolor = :white,
         strokecolor = CQD_LINE.color, strokewidth = 1.5, label = L"Coquantum dynamics ($\chi^2_{\mathrm{red}} = %$(c2_cqd)$)")
@@ -460,7 +469,7 @@ for d in directories
         # solid lines, empty markers (white fill, outlined in the line colour)
         scatterlines!(ax, I, yq; color = QM_LINE.color, linewidth = 1.5,
             marker = :rect, markersize = 10, markercolor = :white,
-            strokecolor = QM_LINE.color, strokewidth = 1.5, label = "Existing models")
+            strokecolor = QM_LINE.color, strokewidth = 1.5, label = QM_CURVE_LEGEND)
         scatterlines!(ax, I, yc; color = CQD_LINE.color, linewidth = 1.5,
             marker = :circle, markersize = 10, markercolor = :white,
             strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
@@ -476,7 +485,7 @@ for d in directories
     axislegend(ax_re; position = :rt, labelsize = 16,
         framevisible = false, backgroundcolor = :transparent,
         patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
-    # text!(ax_pull, 0.985, 0.95; text = L"$\chi^2_{\mathrm{red}}$:  Existing models $%$(c2_qm)$,  Coquantum dynamics $%$(c2_cqd)$",
+    # text!(ax_pull, 0.985, 0.95; text = L"$\chi^2_{\mathrm{red}}$:  %$(QM_CURVE_LEGEND) $%$(c2_qm)$,  Coquantum dynamics $%$(c2_cqd)$",
     #     space = :relative, align = (:right, :top), fontsize = 16)
     SHOW_DIR_LABEL && text!(ax_pull, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
         font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
@@ -666,13 +675,13 @@ for d in directories
         yticks = (exp10.(c.decs), [p >= 0 ? string(10^p) : string(exp10(p)) for p in c.decs]),   # plain numbers: 0.1, 1, 10
         yminorticks = IntervalsBetween(9),
         xlabel = "SG current (mA)",
-        ylabel = L"Flight time $\Delta t_{\mathrm{SG}}$ / collapse time $\tau_{c}$")
+        ylabel = L"Flight time $\Delta t^{\mathrm{char}}_{\mathrm{SG}}$ / Collapse time $\tau_{\mathrm{CQD}}$")
 
     # top: relative error, as in section [5]
     hlines!(ax_re, 0; color = :black, linewidth = 1.5, linestyle = :dash)    # model = experiment
     scatterlines!(ax_re, I, re_qm; color = QM_LINE.color, linewidth = 1.5,
         marker = :rect, markersize = 10, markercolor = :white,
-        strokecolor = QM_LINE.color, strokewidth = 1.5, label = "Existing models")
+        strokecolor = QM_LINE.color, strokewidth = 1.5, label = QM_CURVE_LEGEND)
     scatterlines!(ax_re, I, re_cqd; color = CQD_LINE.color, linewidth = 1.5,
         marker = :circle, markersize = 10, markercolor = :white,
         strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
