@@ -110,7 +110,7 @@ const SETUP = let matched = (:λ0, :nz, :σw)
              exact = (:nz,),
              qm    = matched,
              cqd   = (matched..., :ki)),
-     paths = (conv   = joinpath(@__DIR__, "data_studies",
+     paths = (conv   = joinpath(@__DIR__, "data_studies", "KT_analysis_november2026",
                                 "CONV2026_20261118T184112298", "blur_conv_5_per_repetition.jld2"),
               qm     = joinpath(BASE_PATH, "SIMULATIONS", "2026Q2_SETUP",
                                 "QM_T205_8M_Bexp", "qm_screen_profiles_f1_table.jld2"),
@@ -1673,6 +1673,113 @@ function plot_B1_subset_inset(runs::NamedTuple, scan::NamedTuple; idx = 1:6)
     return fig
 end
 
+"""
+    print_B1_table(runs; idx = 1:6)
+
+Print every measured (SG current, B1) pair of the runs `runs.dirs[idx]` in the REPL:
+one row per measurement, in the order stored in the file, and one pair of columns per run,
+coloured as in the B1 figures. Rows are NOT matched by current across runs; runs
+with fewer points are padded with blanks. The table is never cropped.
+"""
+function print_B1_table(runs::NamedTuple; idx = 1:6)
+    nrows = maximum(length(runs.I[i]) for i in idx)
+    pad(v) = [v; fill(nothing, nrows - length(v))]
+    data  = reduce(hcat, [hcat(pad(runs.I[i]), pad(runs.B1[i])) for i in idx])
+
+    run_crayon(j) = Crayon(foreground = Tuple(round.(Int, 255 .* (
+        red(b1_color(j)), green(b1_color(j)), blue(b1_color(j))))))
+
+    pretty_table(data;
+        title         = "SG current and B1 measurements",
+        column_labels = [
+            [MultiColumn(2, "$(B1_RUN_LABEL(j)): $(runs.dirs[i])") for (j, i) in enumerate(idx)],
+            repeat(["I [A]", "B1 [T]"], length(idx)),
+        ],
+        formatters    = [(v, _, _) -> isnothing(v) ? "" : @sprintf("%.5f", v)],
+        highlighters  = [TextHighlighter((_, _, c) -> cld(c, 2) == j, run_crayon(j))
+                         for j in eachindex(idx)],
+        alignment     = :r,
+        table_format  = TextTableFormat(borders = text_table_borders__unicode_rounded),
+        style         = TextTableStyle(
+            first_line_column_label        = crayon"yellow bold",
+            first_line_merged_column_label = crayon"yellow bold",
+            column_label                   = crayon"yellow",
+            table_border                   = crayon"blue bold",
+            title                          = crayon"bold red"),
+        show_row_number_column            = true,
+        row_number_column_label           = "No.",
+        fit_table_in_display_horizontally = false,
+        fit_table_in_display_vertically   = false,
+    )
+end
+
+"""
+    zero_current_B1(runs; idx = 1:6, atol = 1e-6) -> NamedTuple
+
+Mean B1 at zero current (|I| ≤ `atol`, in A) of each run `runs.dirs[idx]`, and the
+mean among runs. All fields in T.
+
+Per run: `n` readings, their `mean`, sample SD `sd`, and standard error
+`sem = sd/√n` (`NaN` when n = 1; no zero-current reading is an error).
+
+Among the N runs: `avg` is the unweighted mean of the run means, `avg_sd` their
+sample SD, and `avg_err = avg_sd/√N` its standard error. The run-to-run scatter is
+used because it is much larger than the within-run errors; those, propagated alone,
+give `avg_prop = √(Σ sem²)/N`, kept for comparison. Weighting by 1/sem² is avoided:
+identical readings give sem = 0 and hence an infinite weight.
+"""
+function zero_current_B1(runs::NamedTuple; idx = 1:6, atol::Real = 1e-6)
+    sd(v) = length(v) > 1 ? std(v) : NaN
+    B = map(idx) do i
+        b = runs.B1[i][abs.(runs.I[i]) .<= atol]
+        isempty(b) && error("$(runs.dirs[i]): no measurement at zero current")
+        b
+    end
+    n, m, s = length.(B), mean.(B), sd.(B)
+    sem = s ./ sqrt.(n)
+    N   = length(m)
+    (dirs = runs.dirs[idx], n = n, mean = m, sd = s, sem = sem,
+     avg = mean(m), avg_sd = sd(m), avg_err = sd(m) / sqrt(N),
+     avg_prop = sqrt(sum(abs2, sem)) / N)
+end
+
+"""
+    print_zero_current_B1(z)
+
+Print the result `z` of [`zero_current_B1`](@ref) in the REPL, in mT: one row per run,
+coloured as in the B1 figures, and the mean among runs as a highlighted last row
+(there `n` is the number of runs, and SD and error come from the run-to-run scatter).
+"""
+function print_zero_current_B1(z::NamedTuple)
+    N    = length(z.mean)
+    data = vcat(
+        hcat([B1_RUN_LABEL(j) for j in 1:N], z.dirs, z.n, 1e3 .* z.mean, 1e3 .* z.sd, 1e3 .* z.sem),
+        Any["MEAN" "among runs" N 1e3*z.avg 1e3*z.avg_sd 1e3*z.avg_err])
+
+    rgb(c) = Tuple(round.(Int, 255 .* (red(c), green(c), blue(c))))
+    pretty_table(data;
+        title         = "B1 AT ZERO CURRENT",
+        column_labels = [["Run", "Date", "n", "Mean B1", "SD", "Error (SD/√n)"],
+                         ["", "", "", "[mT]", "[mT]", "[mT]"]],
+        formatters    = [fmt__printf("%.4f", 4:6)],
+        highlighters  = [TextHighlighter((_, r, _) -> r == N + 1, crayon"black bold bg:light_green");
+                         [TextHighlighter((_, r, _) -> r == j, Crayon(foreground = rgb(b1_color(j))))
+                          for j in 1:N]],
+        alignment     = [:l, :c, :c, :r, :r, :r],
+        table_format  = TextTableFormat(borders = text_table_borders__unicode_rounded,
+                                        horizontal_lines_at_data_rows = [N]),
+        style         = TextTableStyle(
+            first_line_column_label = crayon"light_magenta bold",
+            column_label            = crayon"light_magenta",
+            table_border            = crayon"magenta bold",
+            title                   = crayon"white bold bg:magenta"),
+        fit_table_in_display_horizontally = false,
+        fit_table_in_display_vertically   = false,
+    )
+    print(crayon"light_green bold", @sprintf("⟨B1(I = 0)⟩ = (%.4f ± %.4f) mT", 1e3z.avg, 1e3z.avg_err),
+          crayon"reset", @sprintf("   [within-run errors alone: ± %.4f mT]\n", 1e3z.avg_prop))
+end
+
 SUBSET_IDX = 3:7        # indices into DIR_LIST, e.g. [1, 3, 5] or 7:13
 
 runs_sub     = subset_runs(runs, SUBSET_IDX);
@@ -1684,6 +1791,9 @@ b1_tag = "SG_B1vsI_$(DIR_LIST[first(SUBSET_IDX)])-$(DIR_LIST[last(SUBSET_IDX)])"
 for (j, i) in enumerate(SUBSET_IDX)          # legend key: which date each "Run j" is
     println(B1_RUN_LABEL(j), " = ", DIR_LIST[i])
 end
+print_B1_table(runs; idx = SUBSET_IDX)       # all measured currents and fields
+B1_zero = zero_current_B1(runs; idx = SUBSET_IDX)       # mean B1 at I = 0, per run and among runs
+print_zero_current_B1(B1_zero)
 
 fig_B1_log = plot_B1_subset(runs, scan_sub; idx = SUBSET_IDX, log = true)
 display(fig_B1_log)
