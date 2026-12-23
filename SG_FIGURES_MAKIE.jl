@@ -848,6 +848,85 @@ let
 end
  
 
+## §2  ³⁹K EFFECTIVE MAGNETIC MOMENT (BREIT–RABI) vs COIL CURRENT  →  SG_mm_effective
+##################################################################################################
+"Sample a `cgrad` through the given anchor colours at `n` evenly spaced positions."
+anchored_cmap(anchors, n) = (g = cgrad(collect(anchors)); [g[t] for t in range(0, 1; length = n)])
+ 
+let
+    F_up, F_down = K39_params.Ispin + 0.5, K39_params.Ispin - 0.5
+    mf_up   = F_up:-1.0:-F_up
+    mf_down = -F_down:1.0:F_down
+    colorsF = vcat(
+        anchored_cmap((colorant"darkred", colorant"orangered", colorant"chocolate4"), length(mf_up)),
+        anchored_cmap((colorant"navy", colorant"deepskyblue3"), length(mf_down)),
+    )
+    current_range = exp10.(range(log10(0.0009), log10(1.01); length = 600))
+    LEGEND_LABEL_SIZE = 16
+ 
+    # Common tick styling for both x axes. IntervalsBetween(9) is only valid for the current axis;
+    # the top axis overrides xminorticks below, because B(I) is not linear between decades of B.
+    ticks_kw = (xtickalign = 0.5, xminortickalign = 0.5, xticksize = 10, xminorticksize = 5,
+                xscale = log10, xminorticksvisible = true, xminorticks = IntervalsBetween(9),
+                xgridvisible = false, xminorgridvisible = false, backgroundcolor = :transparent)
+ 
+    fig = Figure(size = (1120, 600))
+ 
+    # Top axis (B_z) created first so it sits behind the data axis
+    ax_top = Axis(fig[1, 1]; xlabel = L"Magnetic field $B_z\ (\mathrm{T})$",
+        xaxisposition = :top, ticks_kw...)
+    hideydecorations!(ax_top)
+    hidespines!(ax_top, :l, :r, :b)
+ 
+    # Bottom axis (current): data lives here
+    ax = Axis(fig[1, 1];
+        xlabel = L"SG current $(\mathrm{A})$", ylabel = L"$\mu_{F,m_{F}}/\mu_{B}$",
+        xticks = latex_log_ticks(-3:0),               # explicit decades: no surprise minor labels
+        ytickformat = ys -> [iszero(y) ? L"0" : L"%$(round(y, digits = 1))" for y in ys],
+        ytickalign = 0.5, yminortickalign = 0.5, yticksize = 10, yminorticksize = 5,
+        ticks_kw...)
+ 
+    # Dash pattern in units of linewidth: [start, on, off] — 8 on, 2 off, period 10
+    LONG_DASH = Linestyle([0.0, 8.0, 10.0])
+ 
+    # Solid: F = I+½ manifold except its lowest m_F; dashed: the stretched m_F = −F and all F = I−½
+    lines_to_plot = vcat(
+        [(F_up, mf, :solid) for mf in mf_up[1:end-1]],
+        [(F_up, mf_up[end], LONG_DASH)],
+        [(F_down, mf, LONG_DASH) for mf in mf_down],
+    )
+    for ((f, mf, lstyle), color) in zip(lines_to_plot, colorsF)
+        μ_vals = TheoreticalSimulation.μF_effective.(current_range, f, mf, Ref(K39_params)) ./ μB
+        mf_str = mf > 0 ? "+$(Int(mf))" : "$(Int(mf))"
+        lines!(ax, current_range, μ_vals; color, linestyle = lstyle, linewidth = 3,
+            label = L"$F=%$(Int(f))$, $m_{F}=%$(mf_str)$")
+    end
+ 
+    # Hyperfine field |x| = 1: B_hfs = 2π A_hfs (I+½)/(γₙ−γₑ), positive because γₑ < 0
+    B_hfs = 2π * K39_params.Ahfs * (K39_params.Ispin + 0.5) / (K39_params.γn - γₑ)
+    I₀    = find_zero(I -> TheoreticalSimulation.BvsI(I) - B_hfs, (0.001, 0.050))
+    @info "Hyperfine crossover (|x| = 1)" I₀_mA = round(1e3 * I₀, digits = 3) ∂zBz_Tperm = round(TheoreticalSimulation.GvsI(I₀), digits = 2) Bz_mT = round(1e3 * TheoreticalSimulation.BvsI(I₀), digits = 3)
+    vlines!(ax, [I₀]; color = :black, linestyle = :dot, linewidth = 2.5)
+ 
+    axislegend(ax; position = :rc, backgroundcolor = :white, patchsize = (60, 2), labelsize = LEGEND_LABEL_SIZE)
+    xlims!(ax, current_range[1], current_range[end])
+    linkxaxes!(ax, ax_top)
+ 
+    # Top-axis ticks: invert B(I) at k × 10^d T, k = 1 (major) and k = 2:9 (minor). BvsI is
+    # monotone on this range, so every B inside [B_lo, B_hi] is bracketed by the current limits.
+    I_lo, I_hi = current_range[1], current_range[end]
+    B_lo, B_hi = TheoreticalSimulation.BvsI(I_lo), TheoreticalSimulation.BvsI(I_hi)
+    I_of_B(b)  = find_zero(I -> TheoreticalSimulation.BvsI(I) - b, (I_lo, I_hi))
+    decades    = floor(Int, log10(B_lo)):ceil(Int, log10(B_hi))
+    major_d    = [d for d in decades if B_lo <= 10.0^d <= B_hi]
+    minor_B    = [k * 10.0^d for d in decades for k in 2:9 if B_lo <= k * 10.0^d <= B_hi]
+    ax_top.xticks      = ([I_of_B(10.0^d) for d in major_d], [L"10^{%$d}" for d in major_d])
+    ax_top.xminorticks = I_of_B.(minor_B)
+
+    SHOW_FIGS && display(fig)
+    savefig(fig, "SG_mm_effective")
+end
+
 ##################################################################################################
 ## §3  EXPERIMENTAL PATTERN: F=1 / F=2 IMAGES WITH PROFILES
 ##      →  SG_img_f1_NN, SG_img_f2_NN                  (image vertical, profile on the left + colorbar)
