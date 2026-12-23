@@ -22,6 +22,7 @@
 #   [13] <run folder>/plots/summary_points_median.<ext>       median ± NMAD of the points per current
 #   [14] <run folder>/plots/summary_stacked_fitmedian.<ext>   one 3:1 panel per directory, CQD with the median fit parameters
 #   [14] <run folder>/plots/summary_stacked_fitmean.<ext>     the same, CQD with the mean fit parameters
+#   [15] <run folder>/plots/summary_relerr.<ext>              relative error of every directory in one figure: colour = model, symbol = directory
 
 using JLD2
 using CairoMakie
@@ -1082,6 +1083,58 @@ for (stat, fname) in (("median", "summary_stacked_fitmedian"),
         save(joinpath(PLOT_DIR, fname * ".$(ext)"), fig)
         println("saved ", joinpath(PLOT_DIR, fname * ".$(ext)"))
     end
+end
+
+## ---- [15] summary_relerr: relative error of all directories in one figure (vs SG current) ----
+# relative error (model − exp)/exp of QM and CQD, each directory with its own fits, as in
+# section [5] (same size and axes). Colour = model (as in every figure), symbol = directory
+# (shapes_dir of section [12]), named I, II, III, … in the order of `directories` (by date);
+# the lines joining the points of a directory are lighter.
+roman(n) = (n >= 10 ? "X"^(n ÷ 10) : "") * ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][n % 10 + 1]   # 1 … 39
+run_labels = roman.(eachindex(directories))
+println("runs in summary_relerr: ", join(run_labels .* " = " .* directories, ", "))
+fig = Figure(size = (1200, 600))
+ax  = Axis(fig[1, 1];
+    xscale = log10,
+    xlabel = "SG current (mA)",
+    ylabel = "Fractional deviation",               # (model − exp)/exp
+    yticks = round.(-5:0.1:5; digits = 1),       # major y ticks every 0.1
+    xticks = I_TICKS,
+    xminorticks = MINOR_DECADE_TICKS,
+    yminorticks = IntervalsBetween(5),
+    xminorticksvisible = true, yminorticksvisible = true,
+    xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+    xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+    xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+
+hlines!(ax, 0; color = :black, linewidth = 1, linestyle = :dash)    # model = experiment
+for (key, col) in (("relerr_qm", QM_LINE.color), ("relerr_cqd", CQD_LINE.color))
+    for (j, d) in enumerate(directories)
+        I  = f["directories/" * d * "/current"]
+        re = f["directories/" * d * "/" * key]
+        lines!(ax, I, re; color = (col, 0.35), linewidth = 1.5)
+        scatter!(ax, I, re; marker = shapes_dir[mod1(j, length(shapes_dir))], markersize = 11,
+            color = :white, strokecolor = col, strokewidth = 1.5)
+    end
+end
+
+xlims!(ax, I_LIMS...)
+# legend: the models by colour, the directories by symbol (gray: the symbol is the same for both models)
+axislegend(ax,
+    [[LineElement(color = c, linewidth = 2.5) for c in (QM_LINE.color, CQD_LINE.color)],
+     [MarkerElement(marker = shapes_dir[mod1(j, length(shapes_dir))], markersize = 12,
+        color = :white, strokecolor = :gray30, strokewidth = 1.5) for j in eachindex(directories)]],
+    [[QM_CURVE_LEGEND, "Coquantum dynamics"], run_labels],
+    ["Model", "Run"];
+    position = :rt, labelsize = 16, titlesize = 16, orientation = :horizontal, nbanks = 3,
+    titleposition = :top, titlehalign = :left, gridshalign = :left, gridsvalign = :top,
+    framevisible = false, backgroundcolor = :transparent,
+    patchsize = (30, 12))
+SHOW_FIGS && display(fig)
+
+for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+    save(joinpath(PLOT_DIR, "summary_relerr.$(ext)"), fig)
+    println("saved ", joinpath(PLOT_DIR, "summary_relerr.$(ext)"))
 end
 
 ## ---- end: close the export file ----
