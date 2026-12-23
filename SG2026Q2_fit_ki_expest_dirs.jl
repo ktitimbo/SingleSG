@@ -267,27 +267,47 @@ const I_PLATEAU       = 0.650    # (A) plateau = tails confined to I_min ≥ I_P
 
 # ---- (e) Vertical offset of the models:  z_model(I) = s·(z_init + m(I)) ---------
 const FIT_ZINIT    = true             # false → z_init ≡ 0 (reproduces the no-offset script)
-const ZINIT_BOUNDS = (-0.009, 0.009)  # (mm) DEFAULT search bracket of z_init; the lower side is
+const ZINIT_BOUNDS = (-0.065, 0.065)  # (mm) DEFAULT search bracket of z_init; the lower side is
                                       #      also limited by z_init + m > 0 on the fit points
 # Per-directory z_init brackets (mm). Each entry is either
 #   A          → symmetric bracket (−A, A)       e.g. "20260903" => 0.009
 #   (lo, hi)   → asymmetric bracket              e.g. "20260903" => (-0.012, 0.005)
 # A directory not listed here uses ZINIT_BOUNDS.
+# const ZINIT_BOUNDS_DIR = Dict{String, Union{Float64, Tuple{Float64, Float64}}}(
+#     "20260819" => 0.009,
+#     "20260821" => 0.007,
+#     "20260826" => 0.007,
+#     "20260827" => 0.009,
+#     "20260831" => 0.008,
+#     "20260902" => 0.007,
+#     "20260903" => 0.0065,
+#     "20261105" => 0.007,
+#     "20261111" => 0.009,
+#     "20261112" => 0.008,
+#     "20261113" => 0.008,
+#     "20261116" => 0.008,
+#     "20261118" => 0.009,
+# )
+
 const ZINIT_BOUNDS_DIR = Dict{String, Union{Float64, Tuple{Float64, Float64}}}(
     "20260819" => 0.009,
+
     "20260821" => 0.007,
     "20260826" => 0.007,
     "20260827" => 0.009,
     "20260831" => 0.008,
     "20260902" => 0.007,
+
     "20260903" => 0.0065,
-    "20261105" => 0.007,
+
+    "20261105" => 0.008,
     "20261111" => 0.009,
     "20261112" => 0.008,
     "20261113" => 0.008,
     "20261116" => 0.008,
-    "20261118" => 0.009,
+    "20261118" => 0.008,
 )
+
 
 # ---- (f) Figures ----------------------------------------------------------------
 const FIG_EXT        = "png"   # extension of the saved figures: "png" | "pdf" | "svg"
