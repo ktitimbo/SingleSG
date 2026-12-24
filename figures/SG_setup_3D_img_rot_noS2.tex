@@ -73,7 +73,7 @@
 %   Measured in the frame (fractions of the frame height, from its centre,
 %   + = up):  upper peak +0.140, lower peak -0.005, dark gap +0.065.
 %   With the magnet rotated, the splitting is along x: the image is turned
-%   by 90 deg so its "up" direction points along -x. It is shifted so the
+%   by -90 deg so its "up" direction points along +x. It is shifted so the
 %   gap sits on the beam axis (x = 0), and the beams end on the two peaks.
 % ---------------------------------------------------------------------
 \def\imgfile{SG_img_ftotal_02.png}% 02 = 2nd entry of image_current_A in SG_FIGURES_MAKIE.jl (0.5 A)
@@ -81,7 +81,7 @@
 \pgfmathsetmacro{\imgW}{\imgH*(776/1036)}         % frame width  (now along z)
 \pgfmathsetmacro{\imgWf}{\imgW*(840/776)}         % full PNG width  (incl. margin)
 \pgfmathsetmacro{\imgHf}{\imgH*(1100/1036)}       % full PNG height (incl. margin)
-\pgfmathsetmacro{\imgXc}{0.065*\imgH}             % x of the frame centre
+\pgfmathsetmacro{\imgXc}{-0.065*\imgH}            % x of the frame centre
 \def\imgFlip{-1}   % -1: image not mirrored on the page; 1: mirrored
 \def\imgOp{0.92}   % image opacity (<1 lets the beams show faintly behind)
 \pgfmathsetmacro{\dxlo}{\imgXc-\imgH/2}           % detector far edge  (-x)
@@ -388,14 +388,14 @@
 % =====================================================================
 % 6) DETECTOR with the measured image (\imgfile)
 % =====================================================================
-% The image is mirrored horizontally (xscale) and then turned by 90 deg
-% (rotate), so that its "up" direction points along -x, where the upper
-% peak meets the "up" beam, without appearing mirrored on the page.
+% The image is mirrored horizontally (xscale) and then turned by -90 deg
+% (rotate), so that its "up" direction points along +x, where the upper
+% peak meets the "down" beam, without appearing mirrored on the page.
 \begin{scope}[canvas is xz plane at y=\yDet]
     \begin{scope}
         \clip (\dxlo,\dzlo) rectangle (\dxhi,\dzhi);
         \node[transform shape, inner sep=0pt, anchor=center, opacity=\imgOp,
-              rotate=90, xscale=\imgFlip] at (\imgXc,0)
+              rotate=-90, xscale=\imgFlip] at (\imgXc,0)
             {\includegraphics[width=\imgWf cm, height=\imgHf cm]{\imgfile}};
     \end{scope}
     \draw[dimcolor!70!black, line width=0.6pt] (\dxlo,\dzlo) rectangle (\dxhi,\dzhi);
