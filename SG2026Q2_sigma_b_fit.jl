@@ -174,7 +174,7 @@ end
 # ==============================================================================
 # WANTED_ZBINNING (camera z-binning) is set near the top, before OUTDIR, from ARGS (default 2)
 const WANTED_SMOOTH    = 0.01      # only selects the JLD2 key; the RAW profile is fitted
-const P_DEGREES        = 2:10      # polynomial background degrees scanned; every one is fitted and saved
+const P_DEGREES        = 2:15      # polynomial background degrees scanned; every one is fitted and saved
                                     # (odd degrees add nothing: the problem is symmetric about z = 0)
 const P_DEGREE_REF     = 8         # reference degree (BIC-preferred), highlighted in the cross-degree summary
 const ZERO_CURRENT_TOL = 0.0003    # [A] repeats with |I| − I_min ≤ tol are "zero current"
