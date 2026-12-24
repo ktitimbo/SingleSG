@@ -873,7 +873,7 @@ let
     fig = Figure(size = (1120, 600))
  
     # Top axis (B_z) created first so it sits behind the data axis
-    ax_top = Axis(fig[1, 1]; xlabel = L"Magnetic field $B_z\ (\mathrm{T})$",
+    ax_top = Axis(fig[1, 1]; xlabel = L"Magnetic field $B\ (\mathrm{T})$",
         xaxisposition = :top, ticks_kw...)
     hideydecorations!(ax_top)
     hidespines!(ax_top, :l, :r, :b)
@@ -924,7 +924,7 @@ let
     ax_top.xminorticks = I_of_B.(minor_B)
 
     SHOW_FIGS && display(fig)
-    savefig(fig, "SG_mm_effective")
+    savefig(fig, "SG_mm_effective2")
 end
 
 ##################################################################################################
