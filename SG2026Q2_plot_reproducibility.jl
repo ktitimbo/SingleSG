@@ -9,10 +9,14 @@
 #   repro_G_parameters.<ext> one run | k_i, scale and offset of every run
 #   repro_H_zoom.<ext>       one run, inset with every run at low currents
 #   repro_I_overlay.<ext>    left panel of A alone
+#   repro_J_boxes.<ext>      box plot of the runs at every set point, relative to the common CQD curve
+#   repro_K_boxes_plain.<ext> as J, all boxes alike whatever the number of runs
 # Runs are named I, II, III, … by date, each with its own symbol (SHAPES) in every figure.
-# Ratio = measured z (as recorded, no per-run rescaling) / CQD curve with the mean fit parameters.
+# Ratio = measured z (as recorded, no per-run rescaling) / CQD curve with the mean fit parameters of the runs plotted (N_LAST).
 # Command line: julia SG2026Q2_plot_reproducibility.jl [run folder]
 using JLD2, CairoMakie, Statistics, Printf
+include(joinpath(@__DIR__, "Modules", "JLD2_MyTools.jl"))
+include(joinpath(@__DIR__, "Modules", "SG_CommonCurves.jl"))   # common_curves
 
 # default: the most recent run with nz = 1, λ0 = 0.02 (largest time stamp)
 newest_run() = last(sort(filter(d -> occursin(r"^FIT2026_EXPEST_nz1_lam0\.02_\d{8}T\d{9}$", d) &&
@@ -20,7 +24,7 @@ newest_run() = last(sort(filter(d -> occursin(r"^FIT2026_EXPEST_nz1_lam0\.02_\d{
 RUN_FOLDER = isempty(ARGS) ? newest_run() : ARGS[1]
 N_LAST     = 6                       # last N directories = the November runs
 FIG_EXTS   = ["pdf", "png"]
-FIGS       = split(get(ENV, "REPRO_FIGS", "A B C D E F G H I"))   # figures to save, e.g. REPRO_FIGS="D"
+FIGS       = split(get(ENV, "REPRO_FIGS", "A B C D E F G H I J K"))   # figures to save, e.g. REPRO_FIGS="D"
 SETPOINTS  = [20, 25, 30, 35, 40, 45, 50, 62, 75, 87.5, 100, 125, 150, 175, 200, 250, 300, 400,
               500, 600, 700, 750, 800, 850, 900, 950, 1000]      # (mA) nominal currents
 MIN_RUNS   = 3                       # mean ± SD only where at least this many runs were measured
@@ -38,13 +42,15 @@ OUT     = mkpath(joinpath(RUN_DIR, "plots", "reproducibility"))
 f    = jldopen(joinpath(RUN_DIR, "SG_fit_export.jld2"), "r")
 dirs = f["meta/directories"][end-N_LAST+1:end]
 Imin = f["settings/I_threshold_A"]
-curve(p) = (I = f[p * "/current"]; z = f[p * "/zf1_position"]; k = (I .>= 0.98Imin) .& (z .> 0); (I = 1e3 .* I[k], z = z[k]))
+curve(p::String) = curve(f[p * "/current"], f[p * "/zf1_position"])
+curve(I, z) = (k = (I .>= 0.98Imin) .& (z .> 0); (I = 1e3 .* I[k], z = z[k]))
 function loginterp(c, x)             # linear in log I – log z
     k = clamp(searchsortedlast(c.I, x), 1, length(c.I) - 1)
     t = (log(x) - log(c.I[k])) / (log(c.I[k+1]) - log(c.I[k]))
     exp((1 - t) * log(c.z[k]) + t * log(c.z[k+1]))
 end
-cqd = curve("global/mean/cqd"); qm = curve("global/mean/qm")
+common = common_curves(f, dirs)       # mean fit parameters of these runs only (global/mean averages every directory of the file)
+cqd = curve(common.cqd...); qm = curve(common.qm...)
 runs = map(dirs) do d
     g = "directories/$d/"
     I, z, δ = 1e3 .* f[g * "current"], f[g * "zf1_position"], f[g * "zf1_position_Err"]
@@ -66,7 +72,7 @@ for (k, s) in enumerate(SETPOINTS)
     length(has) < MIN_RUNS && continue
     v = [mean(q.r[q.sp .== k]) for q in has]
     e = [mean(q.δr[q.sp .== k]) for q in has]
-    push!(stats, (; k, I = s, n = length(v), m = mean(v), s = std(v), e = sqrt(mean(abs2, e)),
+    push!(stats, (; k, v, I = s, n = length(v), m = mean(v), s = std(v), e = sqrt(mean(abs2, e)),
                   qm = loginterp(qm, s) / loginterp(cqd, s)))
     t = stats[end]; @printf("%7.1f %8d %10.3f %8.2f %8.2f   QM/CQD %.3f\n", s, t.n, t.m, 100t.s, 100t.e, t.qm)
 end
@@ -302,4 +308,31 @@ axislegend(a, [run_markers(:black), [LineElement(color = C_CQD, linewidth = 1.6)
     [RUN_LABELS, ["CQD", "Existing model"]], ["Run", "Model"]; position = :rb, orientation = :horizontal, nbanks = 3,
     titleposition = :top, titlehalign = :left, gridshalign = :left, gridsvalign = :top, framevisible = false, patchsize = (18, 9))
 savefig("repro_I_overlay", fig)
+
+## ---- J, K: box plot of the runs at every set point, relative to the common CQD curve ----
+# one value per run and set point; box = quartiles, whiskers = full range; J: open box where fewer than N_LAST runs were measured
+for (name, by_runs) in (("repro_J_boxes", true), ("repro_K_boxes_plain", false))
+    local fig, ax
+    fig = Figure(size = (510, 290), figure_padding = (4, 8, 4, 4))
+    ax = Axis(fig[1, 1]; logx..., xlabel = "SG current (mA)", ylabel = "Deviation from common CQD (%)", yticks = -30:5:20)
+    hlines!(ax, 0; color = C_CQD, linewidth = 1.2, linestyle = :dash)
+    C_BOX, C_BOXFILL, HW = "#2F5D8A", "#C6DDF0", 0.0085       # HW: half width of a box in decades
+    for t in stats
+        v = 100 .* (t.v .- 1)
+        lo, q1, md, q3, hi = quantile(v, [0, 0.25, 0.5, 0.75, 1])
+        x1, x2, w1, w2 = t.I .* exp10.((-HW, HW, -0.6HW, 0.6HW))
+        linesegments!(ax, [t.I, t.I, t.I, t.I, w1, w2, w1, w2], [lo, q1, q3, hi, lo, lo, hi, hi]; color = C_BOX, linewidth = 0.9)
+        poly!(ax, Point2f[(x1, q1), (x2, q1), (x2, q3), (x1, q3)]; color = !by_runs || t.n == N_LAST ? C_BOXFILL : "white", strokecolor = C_BOX, strokewidth = 0.9)
+        linesegments!(ax, [x1, x2], [md, md]; color = "#12304D", linewidth = 1.8)
+        scatter!(ax, t.I, mean(v); marker = :diamond, markersize = 5.5, color = "#D1570F")
+    end
+    xlims!(ax, XL...)
+    box(c) = PolyElement(color = c, strokecolor = C_BOX, strokewidth = 0.9)
+    boxes, names = by_runs ? ([box(C_BOXFILL), box("white")], ["Middle 50%, $N_LAST runs", "Middle 50%, $(MIN_RUNS)–$(N_LAST - 1) runs"]) : ([box(C_BOXFILL)], ["Middle 50%"])
+    axislegend(ax, [MarkerElement(marker = :diamond, markersize = 7, color = "#D1570F"), LineElement(color = "#12304D", linewidth = 1.8),
+            boxes..., LineElement(color = C_CQD, linewidth = 1.2, linestyle = :dash)],
+        ["Mean", "Median", names..., "CQD"];
+        position = :rb, nbanks = 2, framevisible = false, patchsize = (16, 8))
+    savefig(name, fig)
+end
 println("saved in ", OUT)
