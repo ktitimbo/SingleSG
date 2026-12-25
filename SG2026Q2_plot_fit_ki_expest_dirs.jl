@@ -1,14 +1,14 @@
 # Plot the results of SG2026Q2_fit_ki_expest_dirs.jl: the F=1 peak position (data + calibrated models) for the
 # directories stored in an SG_fit_export.jld2 file (per-directory EXPEST tables, model s·(z_init + m)).
-#   sections [1] – [15]   one figure per directory: peak position vs SG current, field gradient and field, residuals,
+#   sections [1] – [16]   one figure per directory: peak position vs SG current, field gradient and field, residuals,
 #                         kᵢ of all runs, box plot of all runs, number of collapse cycles
-#   sections [16] – [23]  summary figures of all the plotted directories (PLOT_DIRS) together
+#   sections [17] – [27]  summary figures of all the plotted directories (PLOT_DIRS) together
 #
 # Units in the file: current A, field T, gradient T/m, positions mm, ki ×1e-6.
 # Needs Modules/JLD2_MyTools.jl and Modules/SG_CommonCurves.jl; the common CQD curve of [10] – [12] also needs the
-# reference simulation tables (data_studies/SIMTABLES_EXPEST_…), and [14], [15], [22], [23] the CQD screen files (CQD_SIM_DIR).
+# reference simulation tables (data_studies/SIMTABLES_EXPEST_…), and [15], [16], [25], [26] the CQD screen files (CQD_SIM_DIR).
 #
-# Figures are saved in <run folder>/plots/, once per format in FIG_EXTS (<ext> = png, pdf, svg); [n] = section number below.
+# Figures are saved in <run folder>/plots/, once per format in FIG_EXTS (<ext> = png, pdf, svg); [n] = figure number, as in the section titles below.
 # Per directory, in <run folder>/plots/<dir>/:
 #   [1]  <dir>_vsI.<ext>                   vs current: data, existing models, CQD
 #   [2]  <dir>_vsI_noCQD.<ext>             vs current: data and existing models only
@@ -23,24 +23,26 @@
 #   [11] <dir>_vsI_ki_box_row.<ext>        as [10], with the box plot and the kᵢ (band: mean ± standard deviation) side by side in one row
 #   [12] <dir>_vsI_ki_box_row_abc.<ext>    as [11], with the panel letters (a), (b), (c)
 #   [13] <dir>_vsI_ki_exp_row_abc.<ext>    as [12], with the box plot of the measured positions relative to their mean at each current (no model)
-#   [14] <dir>_collapse_cycles.<ext>       number of collapse cycles Δt_SG/τ_c vs current, own kᵢ
-#   [15] <dir>_relerr_cycles.<ext>         relative error (top) and collapse cycles (bottom), shared current axis
+#   [14] <dir>_vsI_ki_exp_std_row_abc.<ext>  as [13], with the mean ± standard deviation and the median of the runs at each current instead of the boxes
+#   [15] <dir>_collapse_cycles.<ext>       number of collapse cycles Δt_SG/τ_c vs current, own kᵢ
+#   [16] <dir>_relerr_cycles.<ext>         relative error (top) and collapse cycles (bottom), shared current axis
 # Summaries, in <run folder>/plots/:
-#   [16] summary_all.<ext>                 every point of every directory + CQD (median fit parameters)
-#   [17] summary_points_mean.<ext>         mean ± std of the points per current
-#   [17] summary_points_median.<ext>       median ± NMAD of the points per current
-#   [18] summary_stacked_fitmedian.<ext>   one 3:1 panel per directory, CQD with the median fit parameters
-#   [18] summary_stacked_fitmean.<ext>     the same, CQD with the mean fit parameters
-#   [19] summary_relerr.<ext>              relative error of every directory in one figure: colour = model, symbol = directory
-#   [20] summary_relerr_mean.<ext>         as [19], with the mean over the directories in bold black (band: ± standard error), one curve per model
-#   [21] summary_relerr_mean_only.<ext>    mean relative error of the directories ± standard error only, one curve per model
-#   [22] summary_relerr_mean_cycles.<ext>  [21] (top) and collapse cycles for the mean kᵢ (bottom), shared current axis, panel letters (a), (b)
-#   [23] summary_relerr_mean_cycles_errorbars.<ext>  as [22], with error bars instead of the bands and no lines between the means
+#   [17] summary_all.<ext>                 every point of every directory + CQD (median fit parameters)
+#   [18] summary_points_mean.<ext>         mean ± std of the points per current
+#   [19] summary_points_median.<ext>       median ± NMAD of the points per current
+#   [20] summary_stacked_fitmedian.<ext>   one 3:1 panel per directory, CQD with the median fit parameters
+#   [21] summary_stacked_fitmean.<ext>     the same, CQD with the mean fit parameters
+#   [22] summary_relerr.<ext>              relative error of every directory in one figure: colour = model, symbol = directory
+#   [23] summary_relerr_mean.<ext>         as [22], with the mean over the directories in bold black (band: ± standard error), one curve per model
+#   [24] summary_relerr_mean_only.<ext>    mean relative error of the directories ± standard error only, one curve per model
+#   [25] summary_relerr_mean_cycles.<ext>  [24] (top) and collapse cycles for the mean kᵢ (bottom), shared current axis, panel letters (a), (b)
+#   [26] summary_relerr_mean_cycles_errorbars.<ext>  as [25], with error bars instead of the bands and no lines between the means
+#   [27] summary_box_exp.<ext>             panel (b) of [13] alone: box plot of the measured positions relative to their mean at each current (no model)
 
 using JLD2
 using CairoMakie
 using Statistics          # mean, median, std for the points mean / median summaries
-include(joinpath(@__DIR__, "Modules", "JLD2_MyTools.jl"))   # rehash_loaded, for the CQD screen files of section [14]
+include(joinpath(@__DIR__, "Modules", "JLD2_MyTools.jl"))   # rehash_loaded, for the CQD screen files of section [15]
 include(joinpath(@__DIR__, "Modules", "SG_CommonCurves.jl"))   # common_curves, for section [10]
 
 # ---- settings -------------------------------------------------------------------
@@ -74,7 +76,7 @@ CQD_LINE     = (color = :red,  linewidth = 2)                          # CQD fit
 CQD_SUM_LINE = (color = :red,  linewidth = 2.5)                        # CQD with the median fit parameters, summary figures
 GLOBAL_LINE  = (color = :dodgerblue, linewidth = 2.5)                  # CQD with the median / mean fit parameters, stacked figures
 OWN_LINE     = (color = :red, linewidth = 4, linestyle = :dot)         # the directory's own CQD fit, stacked figures
-CYCLES_LINE  = (color = :black, linewidth = 2)                         # number of collapse cycles, section [14]: neutral, not the CQD red
+CYCLES_LINE  = (color = :black, linewidth = 2)                         # number of collapse cycles, section [15]: neutral, not the CQD red
 # sections [8] (inset) and [9] (panel below): kᵢ of all runs
 KI_ERR       = "ki_ErrTot"            # error bars of the single kᵢ: "ki_ErrTot" (stat ⊕ tail choice, 1σ), "ki_SE" (stat, 1σ) or "ki_ErrSys" (tail choice only, 1σ)
 KI_YLIMS     = nothing                # y range of the kᵢ axis (×1e-6): nothing → whole error bars; e.g. (1.5, 2.5) → zoom on the band, longer bars are cut
@@ -85,15 +87,19 @@ KI_OWN       = (marker = :diamond, markersize = 16, color = (:gray85, 0.7))   # 
 BOX_SETPOINTS = [20, 25, 30, 35, 40, 45, 50, 62, 75, 87.5, 100, 125, 150, 175, 200, 250, 300, 400,
                  500, 600, 700, 750, 800, 850, 900, 950, 1000] .* 1e-3   # (A) nominal currents: each point goes to the closest one
 BOX_MIN_RUNS  = 3                     # no box at the currents measured in fewer runs
-BOX_I_TOL     = 0.025                 # section [13]: largest relative distance of a point from its nominal current
+BOX_I_TOL     = 0.025                 # sections [13], [14], [27]: largest relative distance of a point from its nominal current
 BOX_HALFWIDTH = 0.0085                # half width of a box (decades of current)
 BOX_STYLE     = (color = "#C6DDF0", strokecolor = "#2F5D8A", strokewidth = 1.5)   # box; the whiskers take the outline colour and width
 BOX_MEDIAN    = (color = "#12304D", linewidth = 3)
 BOX_MEAN      = (marker = :diamond, markersize = 11, color = "#D1570F")
-# section [14], collapse cycles: time of flight from the CQD simulation screen files
-DIR_PRINT_COLORS = [:cyan, :magenta, :yellow, :green, :light_blue, :light_red]   # directory names in the screen output of section [14], cycled
-N_YMAX       = 40                     # upper y limit of every collapse-cycles plot, section [14]
-PLOT_COLLAPSE_CYCLES = true           # false → skip sections [14], [15], [22] and [23] ([14] loads one ≈16 GB screen file per simulated kᵢ, ≈1 min each)
+# section [14], mean ± standard deviation and median of all runs vs current
+STD_BAR       = (color = :black, linewidth = 1.5, whiskerwidth = 9)    # ± standard deviation of the runs
+STD_POINT     = (marker = :circle, markersize = 4, color = :white, strokecolor = :black, strokewidth = 1.2)   # their mean (zero)
+STD_MEDIAN    = (marker = :diamond, markersize = 11, color = ("#E07B00", 0.6), strokecolor = "#8A4500", strokewidth = 1)   # their median, slightly transparent: the mean stays visible below
+# section [15], collapse cycles: time of flight from the CQD simulation screen files
+DIR_PRINT_COLORS = [:cyan, :magenta, :yellow, :green, :light_blue, :light_red]   # directory names in the screen output of section [15], cycled
+N_YMAX       = 40                     # upper y limit of every collapse-cycles plot, section [15]
+PLOT_COLLAPSE_CYCLES = true           # false → skip sections [15], [16], [25] and [26] ([15] loads one ≈16 GB screen file per simulated kᵢ, ≈1 min each)
 CQD_SIM_DIR  = raw"F:\SternGerlachExperiments\SIMULATIONS\2026Q2_SETUP\CQD_T205_8M_Bexp"
 CQD_PROFILES = "cqd_8M_up_profiles.jld2"  # in CQD_SIM_DIR: kᵢ grid (meta/ki), branch and screen-file list (meta/files)
 Y_SG         = 7.0e-2                 # (m) SG magnet length: Δt_SG = Y_SG / v_y
@@ -1168,7 +1174,107 @@ for d in directories
     end
 end
 
-## ---- [14] per directory: number of collapse cycles Δt_SG / τ_c vs SG current (<dir>_collapse_cycles) ----
+## ---- [14] per directory: as [13], with the mean ± standard deviation and the median of the runs instead of the boxes (<dir>_vsI_ki_exp_std_row_abc) ----
+# Panel b: box_exp of section [13] (experiment only, one value per run and nominal current, deviation in % from the mean of the
+# runs). The mean is zero by construction; error bars: ± sample standard deviation (n – 1) of the runs; diamonds: their median.
+# Panels a and c: as [12] and [13] (ki_std of section [11], kᵢ values of section [8]).
+for d in directories
+    g = "directories/" * d * "/"
+
+    # measured points
+    I  = f[g * "current"]
+    δI = f[g * "current_Err"]
+    z  = f[g * "zf1_position"]
+    δz = f[g * "zf1_position_Err"]
+
+    # calibrated model curves (dense grid); keep only I ≥ I_LINE_LO and z > 0 (log axes)
+    I_qm  = f[g * "qm/current"];  z_qm  = f[g * "qm/zf1_position"]
+    I_cqd = f[g * "cqd/current"]; z_cqd = f[g * "cqd/zf1_position"]
+    keep_qm  = (I_qm  .>= I_LINE_LO) .& (z_qm  .> 0)
+    keep_cqd = (I_cqd .>= I_LINE_LO) .& (z_cqd .> 0)
+
+    fig = Figure(size = (1200, 900))
+    ax  = Axis(fig[1, 1:2];
+        xscale = log10, yscale = log10,
+        xlabel = "SG current (mA)", ylabel = L"Peak position $(\mathrm{mm})$",
+        xticks = I_TICKS,
+        yticks = ([1e-3, 1e-2, 1e-1, 1.0], [L"10^{-3}", L"10^{-2}", L"10^{-1}", L"10^{0}"]),
+        xminorticks = MINOR_DECADE_TICKS,
+        yminorticks = IntervalsBetween(9),
+        xminorticksvisible = true, yminorticksvisible = true,
+        xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+        xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+
+    # error bars: the lower half is clipped so it stays > 0 on the log axes
+    errorbars!(ax, I, z, min.(δz, 0.999 .* z), δz; color = :black, whiskerwidth = 5, linewidth = 1)
+    errorbars!(ax, I, z, min.(δI, 0.999 .* I), δI; direction = :x, color = :black, whiskerwidth = 5, linewidth = 1)
+    scatter!(ax, I, z; marker = :circle, markersize = 11, color = :white,
+        strokecolor = :black, strokewidth = 1.5, label = "Experiment")   # strokewidth: marker outline thickness
+
+    lines!(ax, I_qm[keep_qm], z_qm[keep_qm]; QM_LINE...,
+        label = QM_CURVE_LEGEND)
+    lines!(ax, I_cqd[keep_cqd], z_cqd[keep_cqd]; CQD_LINE...,
+        label = "Coquantum dynamics")
+
+    xlims!(ax, I_LIMS...)
+    ylims!(ax, Z_LIMS...)              # fixed y range (mm): Z_LIMS in settings
+    SHOW_DIR_LABEL && text!(ax, 0.985, 0.03; text = d, space = :relative, align = (:right, :bottom),
+        font = :bold, color = DIR_LABEL_COLOR, fontsize = DIR_LABEL_SIZE)   # directory code name, bottom right
+    axislegend(ax; position = :lt, labelsize = 16,
+        framevisible = false, backgroundcolor = :transparent,
+        patchsize = (45, 12))          # (width, height) of the legend symbols: longer line samples
+
+    # bottom right: kᵢ of every run, mean and standard deviation
+    ax_ki = Axis(fig[2, 2];
+        xlabel = "Run", ylabel = L"$k_i \; (\times 10^{-6})$",
+        xticks = (1:n_runs, run_labels),
+        yminorticks = IntervalsBetween(5), yminorticksvisible = true,      # 4 minor ticks between the major ones
+        xgridvisible = false, backgroundcolor = :white,
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+    hspan!(ax_ki, ki_mean - ki_std, ki_mean + ki_std; KI_BAND...)
+    hlines!(ax_ki, ki_mean; KI_MEAN_LINE...)
+    errorbars!(ax_ki, 1:n_runs, ki_runs, ki_errs; color = :black, whiskerwidth = 6, linewidth = 1)
+    own = directories .== d                      # the run of the main panel
+    scatter!(ax_ki, (1:n_runs)[.!own], ki_runs[.!own]; marker = :circle, markersize = 10, color = :white,
+        strokecolor = :black, strokewidth = 1.5)
+    scatter!(ax_ki, (1:n_runs)[own], ki_runs[own]; KI_OWN..., strokecolor = :black, strokewidth = 1.5)
+    xlims!(ax_ki, 0.5, n_runs + 0.5)
+    KI_YLIMS === nothing || ylims!(ax_ki, KI_YLIMS...)
+
+    # bottom left: mean ± standard deviation and median of all runs, relative to their mean at each current (fewer tick labels: narrower panel)
+    ax_box = Axis(fig[2, 1];
+        xscale = log10,
+        xlabel = "SG current (mA)", ylabel = "Deviation from mean (%)",
+        xticks = ([0.020, 0.040, 0.100, 0.200, 0.400, 1.000], ["20", "40", "100", "200", "400", "1000"]),
+        xminorticks = MINOR_DECADE_TICKS, xminorticksvisible = true,
+        xminorgridvisible = true, xminorgridcolor = (:black, 0.05),
+        xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+    hlines!(ax_box, 0; color = :gray50, linewidth = 1.5)    # mean of the runs; no legend: bars, median and zero line are explained in the caption
+    I_b = [b.I for b in box_exp]
+    errorbars!(ax_box, I_b, zero(I_b), [std(b.v) for b in box_exp]; STD_BAR...)   # b.v: deviations (%), mean zero
+    scatter!(ax_box, I_b, zero(I_b); STD_POINT...)
+    scatter!(ax_box, I_b, [median(b.v) for b in box_exp]; STD_MEDIAN...)
+    xlims!(ax_box, I_LIMS...)
+    rowsize!(fig.layout, 2, Relative(0.36))      # height of the bottom row
+    colsize!(fig.layout, 2, Relative(0.36))      # width of the kᵢ panel
+    # panel letters: bold lower case, outside the top left corner of each panel
+    rowgap!(fig.layout, 4)
+    for (pos, letter) in ((fig[1, 1:2], "(a)"), (fig[2, 1], "(b)"), (fig[2, 2], "(c)"))
+        Label(pos[1, 1, TopLeft()], letter; font = :bold, fontsize = 26, halign = :right, valign = :bottom,
+            padding = (0, 32, 2, 0))      # 32: distance to the axis, so that the letter is above the y label
+    end
+    SHOW_FIGS && display(fig)
+
+    outdir = joinpath(PLOT_DIR, d)
+    mkpath(outdir)
+    for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+        save(joinpath(outdir, "$(d)_vsI_ki_exp_std_row_abc.$(ext)"), fig)
+        println("saved ", joinpath(outdir, "$(d)_vsI_ki_exp_std_row_abc.$(ext)"))
+    end
+end
+
+## ---- [15] per directory: number of collapse cycles Δt_SG / τ_c vs SG current (<dir>_collapse_cycles) ----
 # N(I) = Δt_SG(I) / τ_c(I), one figure per directory, with
 #   τ_c   = 1 / (kᵢ |γₑ| B(I))   kᵢ of the directory's own CQD fit (directories/<dir>/ki, ×1e-6);
 #                                B(I) the field calibration stored in the export (cqd/current → cqd/magnetic_field)
@@ -1201,7 +1307,7 @@ end
 print_dir(d) = printstyled(d, ": "; bold = true,
     color = DIR_PRINT_COLORS[mod1(findfirst(==(d), directories), length(DIR_PRINT_COLORS))])
 
-cycles = Dict{String, NamedTuple}()    # per directory: I, N and the y range of the plot, used again in section [15]
+cycles = Dict{String, NamedTuple}()    # per directory: I, N and the y range of the plot, used again in section [16]
 if PLOT_COLLAPSE_CYCLES
     # kᵢ grid of the simulation and its screen files
     sim_branch, sim_ki, sim_files = jldopen(joinpath(CQD_SIM_DIR, CQD_PROFILES), "r") do fh
@@ -1270,7 +1376,7 @@ if PLOT_COLLAPSE_CYCLES
         shown    = (I .>= I_LIMS[1]) .& (I .<= I_LIMS[2])
         ylo, yhi = min(minimum(N[shown]), 1.0) / 1.3, N_YMAX
         decs     = floor(Int, log10(ylo)):ceil(Int, log10(yhi))
-        cycles[d] = (; I, N, I_l, N_l, ylo, yhi, decs)  # kept for the stacked figure of section [15]
+        cycles[d] = (; I, N, I_l, N_l, ylo, yhi, decs)  # kept for the stacked figure of section [16]
 
         fig = Figure(size = (1200, 600))
         ax  = Axis(fig[1, 1];
@@ -1311,10 +1417,10 @@ if PLOT_COLLAPSE_CYCLES
     end
 end
 
-## ---- [15] per directory: relative error and collapse cycles stacked, shared current axis (<dir>_relerr_cycles) ----
+## ---- [16] per directory: relative error and collapse cycles stacked, shared current axis (<dir>_relerr_cycles) ----
 # top: fractional deviation (relerr_qm / relerr_cqd), as in section [5];
-# bottom: number of collapse cycles Δt_SG / τ_c, as in section [14] (same N(I) and y range, kept in `cycles`);
-# x tick labels only on the bottom panel. Needs section [14]: skipped when PLOT_COLLAPSE_CYCLES = false.
+# bottom: number of collapse cycles Δt_SG / τ_c, as in section [15] (same N(I) and y range, kept in `cycles`);
+# x tick labels only on the bottom panel. Needs section [15]: skipped when PLOT_COLLAPSE_CYCLES = false.
 for d in directories
     haskey(cycles, d) || continue
     g = "directories/" * d * "/"
@@ -1322,7 +1428,7 @@ for d in directories
     I      = f[g * "current"]
     re_qm  = f[g * "relerr_qm"]
     re_cqd = f[g * "relerr_cqd"]
-    c      = cycles[d]                                  # I, N, ylo, yhi, decs of section [14]
+    c      = cycles[d]                                  # I, N, ylo, yhi, decs of section [15]
 
     fig = Figure(size = (1200, 1000))
     axis_kw = (xscale = log10,
@@ -1355,7 +1461,7 @@ for d in directories
         marker = :circle, markersize = 10, markercolor = :white,
         strokecolor = CQD_LINE.color, strokewidth = 1.5, label = "Coquantum dynamics")
 
-    # bottom: collapse cycles, as in section [14]
+    # bottom: collapse cycles, as in section [15]
     hlines!(ax_cyc, 1; color = :gray50, linestyle = :dash, linewidth = 2.5)  # one collapse per transit
     lines!(ax_cyc, c.I_l, c.N_l; CYCLES_LINE...)                       # interpolated, continuous
     scatter!(ax_cyc, c.I, c.N; marker = :circle, markersize = 11, color = :white,   # simulated currents: empty circles
@@ -1385,7 +1491,7 @@ for d in directories
     end
 end
 
-## ---- [16] summary_all: all directories + CQD with the median fit values (vs SG current) ----
+## ---- [17] summary_all: all directories + CQD with the median fit values (vs SG current) ----
 # one colour (viridis, without its pale-yellow end) and one marker shape per directory
 n_dirs     = length(directories)
 colors_dir = [get(cgrad(:viridis), t) for t in range(0.0, 0.85; length = max(n_dirs, 2))]
@@ -1434,7 +1540,7 @@ for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
     println("saved ", joinpath(PLOT_DIR, "summary_all.$(ext)"))
 end
 
-## ---- [17] summary_points_mean (mean ± std) and summary_points_median (median ± NMAD) of the points ----
+## ---- [18], [19] summary_points_mean (mean ± std) and summary_points_median (median ± NMAD) of the points ----
 # The directories are measured at almost, but not exactly, the same currents, so the points
 # of all directories are sorted by current and grouped: a new group starts when the current
 # is more than GROUP_TOL above the first current of the current group.
@@ -1500,7 +1606,7 @@ for (z_c, z_s, lbl, fname) in ((z_mean,   z_std,  "mean ± std over $(n_dirs) di
     end
 end
 
-## ---- [18] summary_stacked_fitmedian / _fitmean: one panel per directory in a single column ----
+## ---- [20], [21] summary_stacked_fitmedian / _fitmean: one panel per directory in a single column ----
 # Shared current axis (tick labels only on the bottom panel), same y range in every
 # panel, each panel 3:1 (width:height). Two figures, made by the same loop:
 #   summary_stacked_fitmedian   CQD curve with the MEDIAN fit parameters (global/median/cqd)
@@ -1566,10 +1672,10 @@ for (stat, fname) in (("median", "summary_stacked_fitmedian"),
     end
 end
 
-## ---- [19] summary_relerr: relative error of all directories in one figure (vs SG current) ----
+## ---- [22] summary_relerr: relative error of all directories in one figure (vs SG current) ----
 # relative error (model − exp)/exp of QM and CQD, each directory with its own fits, as in
 # section [5] (same size and axes). Colour = model (as in every figure), symbol = directory
-# (shapes_dir of section [16]), named I, II, III, … in the order of `directories` (by date);
+# (shapes_dir of section [17]), named I, II, III, … in the order of `directories` (by date);
 # the lines joining the points of a directory are lighter.
 roman(n) = (n >= 10 ? "X"^(n ÷ 10) : "") * ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][n % 10 + 1]   # 1 … 39
 run_labels = roman.(eachindex(directories))
@@ -1619,11 +1725,11 @@ for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
     println("saved ", joinpath(PLOT_DIR, "summary_relerr.$(ext)"))
 end
 
-## ---- [20] summary_relerr_mean: as [19], with the mean over the directories as bold black curves ----
+## ---- [23] summary_relerr_mean: as [22], with the mean over the directories as bold black curves ----
 # one mean curve per model (dashed: existing model, solid: CQD). At every nominal current (BOX_SETPOINTS of
 # section [10]) the repeated points of a directory are averaged first, then the directories, equal weights;
 # currents measured in fewer than BOX_MIN_RUNS directories are left out. Band: ± standard error of the mean,
-# std/√n over the n directories measured at that current. Uses run_labels of section [19].
+# std/√n over the n directories measured at that current. Uses run_labels of section [22].
 MEAN_LINE = (color = :black, linewidth = 4)
 MEAN_BAND = (color = (:black, 0.25),)            # ± standard error of the mean
 function mean_relerr(key)                        # → nominal currents (A), mean relative error, its standard error
@@ -1690,8 +1796,8 @@ for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
     println("saved ", joinpath(PLOT_DIR, "summary_relerr_mean.$(ext)"))
 end
 
-## ---- [21] summary_relerr_mean_only: mean relative error of the directories and its standard error, without the single runs ----
-# the means and bands of section [20] (mean_relerr), in the colour and line style of each model
+## ---- [24] summary_relerr_mean_only: mean relative error of the directories and its standard error, without the single runs ----
+# the means and bands of section [23] (mean_relerr), in the colour and line style of each model
 MEAN_BAND_ALPHA = 0.2                            # opacity of the bands (± standard error of the mean)
 fig = Figure(size = (1200, 600))
 ax  = Axis(fig[1, 1];
@@ -1725,11 +1831,11 @@ for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
     println("saved ", joinpath(PLOT_DIR, "summary_relerr_mean_only.$(ext)"))
 end
 
-## ---- [22] summary_relerr_mean_cycles: mean relative error (as [21]) and collapse cycles for the mean kᵢ, shared current axis, panel letters (a), (b) ----
-# top: mean relative error of the directories ± standard error, as in section [21];
-# bottom: number of collapse cycles Δt_SG / τ_c, calculated as in section [14] with kᵢ = ki_mean, the mean over the
-# plotted directories (section [8]); Δt_SG from the simulated kᵢ closest to it (loaded only if section [14] did not).
-# Layout of section [15]. Needs section [14]: skipped when PLOT_COLLAPSE_CYCLES = false.
+## ---- [25] summary_relerr_mean_cycles: mean relative error (as [24]) and collapse cycles for the mean kᵢ, shared current axis, panel letters (a), (b) ----
+# top: mean relative error of the directories ± standard error, as in section [24];
+# bottom: number of collapse cycles Δt_SG / τ_c, calculated as in section [15] with kᵢ = ki_mean, the mean over the
+# plotted directories (section [8]); Δt_SG from the simulated kᵢ closest to it (loaded only if section [15] did not).
+# Layout of section [16]. Needs section [15]: skipped when PLOT_COLLAPSE_CYCLES = false.
 if PLOT_COLLAPSE_CYCLES
     cycles_mean = let ki = 1e-6 * ki_mean
         j = argmin(abs.(log.(sim_ki) .- log(ki)))
@@ -1753,7 +1859,7 @@ if PLOT_COLLAPSE_CYCLES
         printstyled("N = Δt_SG/τ_c "; color = :cyan, bold = true)
         printstyled(k1 === nothing ? "does not cross 1" : "= 1 at I = $(round(1e3 * I_l[k1]; digits = 1)) mA", "\n\n"; color = :cyan)
         shown = (I .>= I_LIMS[1]) .& (I .<= I_LIMS[2])
-        ylo   = min(minimum(N[shown]), 1.0) / 1.3       # y range as in section [14]
+        ylo   = min(minimum(N[shown]), 1.0) / 1.3       # y range as in section [15]
         (; I, N, I_l, N_l, ylo, yhi = N_YMAX, decs = floor(Int, log10(ylo)):ceil(Int, log10(N_YMAX)))
     end
 
@@ -1777,7 +1883,7 @@ if PLOT_COLLAPSE_CYCLES
         xlabel = "SG current (mA)",
         ylabel = L"Flight time $\Delta t^{\mathrm{char}}_{\mathrm{SG}}$ / Collapse time $\tau_{\mathrm{CQD}}$")
 
-    # top: mean relative error ± standard error, as in section [21]
+    # top: mean relative error ± standard error, as in section [24]
     hlines!(ax_re, 0; color = :gray50, linewidth = 1)    # model = experiment
     for (key, style, mk, name) in (("relerr_qm", QM_LINE, :rect, QM_CURVE_LEGEND), ("relerr_cqd", CQD_LINE, :circle, "Coquantum dynamics"))
         I_m, re_m, se_m = mean_relerr(key)
@@ -1813,10 +1919,10 @@ if PLOT_COLLAPSE_CYCLES
     end
 end
 
-## ---- [23] summary_relerr_mean_cycles_errorbars: as [22], with error bars instead of the bands and no lines between the means ----
-# Uses cycles_mean of section [22] and mean_relerr of section [20]; error bars: ± standard error of the mean.
+## ---- [26] summary_relerr_mean_cycles_errorbars: as [25], with error bars instead of the bands and no lines between the means ----
+# Uses cycles_mean of section [25] and mean_relerr of section [23]; error bars: ± standard error of the mean.
 # The line of the bottom panel is the calculated N(I), not a guide between points: kept.
-# Needs section [14]: skipped when PLOT_COLLAPSE_CYCLES = false.
+# Needs section [15]: skipped when PLOT_COLLAPSE_CYCLES = false.
 if PLOT_COLLAPSE_CYCLES
     fig = Figure(size = (1200, 1000))
     axis_kw = (xscale = log10,
@@ -1871,6 +1977,38 @@ if PLOT_COLLAPSE_CYCLES
         save(joinpath(PLOT_DIR, "summary_relerr_mean_cycles_errorbars.$(ext)"), fig)
         println("saved ", joinpath(PLOT_DIR, "summary_relerr_mean_cycles_errorbars.$(ext)"))
     end
+end
+
+## ---- [27] summary_box_exp: panel (b) of [13] alone, box plot of the measured positions relative to their own mean ----
+# Uses box_exp of section [13]: experiment only, one value per run and nominal current, deviation (%) from the mean of the runs.
+# Box = quartiles, thick line = median, whiskers = full range; zero line = mean of the runs.
+fig = Figure(size = (1200, 600))
+ax  = Axis(fig[1, 1];
+    xscale = log10,
+    xlabel = "SG current (mA)", ylabel = "Deviation from mean (%)",
+    xticks = I_TICKS,
+    xminorticks = MINOR_DECADE_TICKS,
+    yminorticks = IntervalsBetween(5),
+    xminorticksvisible = true, yminorticksvisible = true,
+    xminorgridvisible = true, yminorgridvisible = true,              # minor grid lines
+    xminorgridcolor = (:black, 0.05), yminorgridcolor = (:black, 0.05),   # lighter than the major grid
+    xlabelsize = 20, ylabelsize = 20, xticklabelsize = 18, yticklabelsize = 18)
+hlines!(ax, 0; color = :gray50, linewidth = 1.5)    # mean of the runs; no legend: box, median and zero line are explained in the caption
+for b in box_exp
+    lo, q1, md, q3, hi = quantile(b.v, [0, 0.25, 0.5, 0.75, 1])
+    x1, x2 = b.I * exp10(-BOX_HALFWIDTH), b.I * exp10(BOX_HALFWIDTH)                 # box edges
+    w1, w2 = b.I * exp10(-0.6 * BOX_HALFWIDTH), b.I * exp10(0.6 * BOX_HALFWIDTH)     # whisker caps
+    linesegments!(ax, [b.I, b.I, b.I, b.I, w1, w2, w1, w2], [lo, q1, q3, hi, lo, lo, hi, hi];
+        color = BOX_STYLE.strokecolor, linewidth = BOX_STYLE.strokewidth)
+    poly!(ax, Point2f[(x1, q1), (x2, q1), (x2, q3), (x1, q3)]; BOX_STYLE...)
+    linesegments!(ax, [x1, x2], [md, md]; BOX_MEDIAN...)
+end
+xlims!(ax, I_LIMS...)
+SHOW_FIGS && display(fig)
+
+for ext in FIG_EXTS                 # png, pdf and svg (FIG_EXTS in settings)
+    save(joinpath(PLOT_DIR, "summary_box_exp.$(ext)"), fig)
+    println("saved ", joinpath(PLOT_DIR, "summary_box_exp.$(ext)"))
 end
 
 ## ---- end: close the export file ----
