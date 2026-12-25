@@ -11,6 +11,7 @@
 #   repro_I_overlay.<ext>    left panel of A alone
 #   repro_J_boxes.<ext>      box plot of the runs at every set point, relative to the common CQD curve
 #   repro_K_boxes_plain.<ext> as J, all boxes alike whatever the number of runs
+#   repro_L_data.<ext>       measured points of every run, a color and symbol per run, no curves
 # Runs are named I, II, III, … by date, each with its own symbol (SHAPES) in every figure.
 # Ratio = measured z (as recorded, no per-run rescaling) / CQD curve with the mean fit parameters of the runs plotted (N_LAST).
 # Command line: julia SG2026Q2_plot_reproducibility.jl [run folder]
@@ -24,7 +25,7 @@ newest_run() = last(sort(filter(d -> occursin(r"^FIT2026_EXPEST_nz1_lam0\.02_\d{
 RUN_FOLDER = isempty(ARGS) ? newest_run() : ARGS[1]
 N_LAST     = 6                       # last N directories = the November runs
 FIG_EXTS   = ["pdf", "png"]
-FIGS       = split(get(ENV, "REPRO_FIGS", "A B C D E F G H I J K"))   # figures to save, e.g. REPRO_FIGS="D"
+FIGS       = split(get(ENV, "REPRO_FIGS", "A B C D E F G H I J K L"))   # figures to save, e.g. REPRO_FIGS="D"
 SETPOINTS  = [20, 25, 30, 35, 40, 45, 50, 62, 75, 87.5, 100, 125, 150, 175, 200, 250, 300, 400,
               500, 600, 700, 750, 800, 850, 900, 950, 1000]      # (mA) nominal currents
 MIN_RUNS   = 3                       # mean ± SD only where at least this many runs were measured
@@ -34,6 +35,7 @@ SHAPES     = [:circle, :rect, :diamond, :utriangle, :dtriangle, :pentagon, :hexa
 RUN_LABELS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][1:N_LAST]
 run_markers(col) = [MarkerElement(marker = SHAPES[j], markersize = 6, color = :transparent, strokecolor = col, strokewidth = 0.8) for j in 1:N_LAST]
 C_CQD, C_QM, C_RUN = "#D62728", "#1F5FBF", "#8A8A8A"
+RUN_COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]      # Okabe–Ito, one per run (repeats beyond six runs)
 
 RUN_DIR = isabspath(RUN_FOLDER) ? RUN_FOLDER : joinpath(@__DIR__, "data_studies", RUN_FOLDER)
 println("using ", RUN_DIR)
@@ -335,4 +337,16 @@ for (name, by_runs) in (("repro_J_boxes", true), ("repro_K_boxes_plain", false))
         position = :rb, nbanks = 2, framevisible = false, patchsize = (16, 8))
     savefig(name, fig)
 end
+
+## ---- L: measured points of every run, no curves ----
+fig = Figure(size = (510, 330), figure_padding = (4, 8, 4, 4))
+a = main_axis(fig[1, 1])
+for (j, q) in enumerate(runs)
+    local col = RUN_COLORS[mod1(j, length(RUN_COLORS))]
+    errorbars!(a, q.I, q.z, q.δ; color = col, linewidth = 0.8, whiskerwidth = 3)
+    scatter!(a, q.I, q.z; marker = SHAPES[j], markersize = 7, color = (:white, 0.5), strokecolor = col, strokewidth = 1.1, label = "Run $(RUN_LABELS[j])")
+end
+main_limits!(a)
+axislegend(a; position = :rb, framevisible = false, patchsize = (14, 10))
+savefig("repro_L_data", fig)
 println("saved in ", OUT)
